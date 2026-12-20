@@ -4,5 +4,9 @@
   "blurb": "Portal lobby for friends' worlds",
   "icon": ["..######..", ".########.", "###++++###", "##++++++##", "##++..++##", "##++..++##", "##++++++##", "##++++++##", "##++++++##", "##++++++##"],
   "start": "node tools/serve.mjs",
-  "port": 4940
+  "port": 4940,
+  "links": [
+    { "name": "Live lobby", "url": "https://callumhyoung.github.io/omnia/" },
+    { "name": "Join page for friends", "url": "https://callumhyoung.github.io/omnia/join.html" }
+  ]
 }

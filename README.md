@@ -39,12 +39,6 @@ time someone new opens one.
 
 **Removing a world:** delete its file in `worlds/`.
 
-**First setup**
-
-1. Push this repo to `CallumHYoung/omnia`. In Settings, Pages, set the source to **GitHub Actions**.
-2. Make an empty public repo `CallumHYoung/omnia-starter`, then publish the starter to it with the command below. In its
-   Settings, tick **Template repository**.
-
 **After changing `starter/`:**
 
 ```bash
