@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Omnia</title>
+<meta name="description" content="A lobby of doors. Each one leads to a world a friend built.">
+<meta name="theme-color" content="#16202b">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="lobby">
+<canvas id="view" aria-label="The lobby, a small island ringed with doors" tabindex="-1"></canvas>
+<div id="tags" aria-hidden="true"></div>
+
+<header class="top">
+  <h1 class="plate">Omnia</h1>
+  <a class="button" href="join.html">Add your world</a>
+</header>
+
+<section id="card" class="card" hidden aria-live="polite">
+  <div class="card-stripe"></div>
+  <div>
+    <h2></h2>
+    <p class="by"></p>
+    <p class="what"></p>
+    <p class="who"></p>
+  </div>
+  <a class="button" href="join.html" hidden>Claim this door</a>
+</section>
+
+<div class="moves" id="moves">
+  <button type="button" data-move="jump">Jump</button>
+  <button type="button" data-move="wave">Wave</button>
+  <button type="button" data-move="dance">Dance</button>
+  <button type="button" data-move="sit">Sit</button>
+</div>
+
+<dialog id="hello">
+  <form method="dialog">
+    <h2>Omnia</h2>
+    <p>Every door here leads to a world one of us built. Your name and colour come with you.</p>
+    <label for="name">Name</label>
+    <input id="name" type="text" maxlength="24" autocomplete="nickname" required>
+    <span class="label" id="colour-label">Colour</span>
+    <div class="swatches" role="group" aria-labelledby="colour-label"></div>
+    <button class="button wide">Walk in</button>
+    <p class="keys">WASD or arrows to walk, drag to look, Space to jump, Enter to chat.</p>
+    <p class="keys touch">Drag on the left to walk, on the right to look.</p>
+  </form>
+</dialog>
+
+<script type="module" src="lobby/main.js"></script>
+</body>
+</html>

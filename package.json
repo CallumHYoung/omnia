@@ -1,0 +1,10 @@
+{
+  "name": "omnia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test"
+  }
+}

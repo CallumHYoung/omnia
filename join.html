@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add your world to Omnia</title>
+<meta name="description" content="Build anything that runs in a browser, put it online, and get a door in the Omnia lobby.">
+<meta name="theme-color" content="#16202b">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="guide">
+<nav class="bar"><div><a href="./">Omnia</a><a href="./">Back to the lobby</a></div></nav>
+
+<header class="hero"><div>
+  <h1>Build a world, get a door</h1>
+  <p>Make anything that runs in a browser: a 3D place, a 2D game, a room with one strange button. Put it online yourself, then claim a door in the lobby. People walk in with their name and colour, and walk out to someone else's world.</p>
+</div></header>
+
+<main>
+  <section class="step" id="build">
+    <h2>1. Build it</h2>
+    <div>
+      <h3>Start from the meadow</h3>
+      <p>A small multiplayer field with working doors and chat, in one short file. Make your own copy on GitHub and change whatever you like. You can <a href="starter/">walk around it first</a>.</p>
+      <p><a class="button" href="https://github.com/CallumHYoung/omnia-starter/generate">Copy the starter</a></p>
+
+      <h3>Or connect something you already have</h3>
+      <p>Add this line to any page. It puts a Travel and Chat button in the corner, and that's enough to join.</p>
+      <div class="code"><pre><code>&lt;script type="module" src="https://callumhyoung.github.io/omnia/kit/dock.js"&gt;&lt;/script&gt;</code></pre></div>
+
+      <h3>Want doors inside your world?</h3>
+      <p>Use the kit. It works with three.js, Phaser, plain canvas or no engine at all.</p>
+      <div class="code"><pre><code>import { join } from 'https://callumhyoung.github.io/omnia/kit/omnia.js';
+const omnia = await join();
+
+omnia.me                    // { name, color } of your visitor
+omnia.worlds                // everywhere they can go next
+omnia.travel(world)         // send them there
+
+omnia.set({ x, y })         // share where you are
+omnia.here                  // the other people in your world
+omnia.on('chat', m => {})   // hear what they say</code></pre></div>
+      <p><a href="https://github.com/CallumHYoung/omnia/blob/main/BUILD.md">Everything the kit can do</a></p>
+
+      <h3>Building with a coding agent?</h3>
+      <p>Give it this to start, and add your idea at the end.</p>
+      <div class="code"><pre><code style="white-space: pre-wrap">Build a world for Omnia, a network of web pages my friends and I walk between through portals. Read https://raw.githubusercontent.com/CallumHYoung/omnia/main/BUILD.md first and follow it. It should be a place to hang out, run as static files, and show other visitors live. My idea: </code></pre></div>
+    </div>
+  </section>
+
+  <section class="step" id="publish">
+    <h2>2. Put it online</h2>
+    <div>
+      <p>Your world lives on your own site, so you can change it whenever you want. GitHub Pages is free and works well:</p>
+      <ol>
+        <li>Push your project to a public GitHub repo.</li>
+        <li>In the repo, open <b>Settings</b>, then <b>Pages</b>.</li>
+        <li>Under <b>Branch</b>, pick <b>main</b> and press <b>Save</b>.</li>
+      </ol>
+      <p>A minute later it's at <code>https://you.github.io/your-repo/</code>, and every push updates it. Netlify, Vercel, Cloudflare or your own server are fine too, as long as the address starts with https and nobody has to sign in.</p>
+    </div>
+  </section>
+
+  <section class="step" id="claim">
+    <h2>3. Claim your door</h2>
+    <div class="claim">
+      <form id="form" novalidate>
+        <label for="title">Name of your world</label>
+        <input id="title" type="text" maxlength="32" autocomplete="off" aria-describedby="title-error">
+        <p class="error" id="title-error" hidden></p>
+
+        <label for="author">Your name</label>
+        <input id="author" type="text" maxlength="32" autocomplete="nickname" aria-describedby="author-error">
+        <p class="error" id="author-error" hidden></p>
+
+        <label for="url">Address <span class="hint">Where it is online now</span></label>
+        <input id="url" type="url" placeholder="https://" autocomplete="off" spellcheck="false" aria-describedby="url-error">
+        <p class="error" id="url-error" hidden></p>
+
+        <label for="description">What is it? <span class="hint">One line people read at your door</span></label>
+        <input id="description" type="text" maxlength="140" autocomplete="off" aria-describedby="description-error">
+        <p class="error" id="description-error" hidden></p>
+
+        <label for="color">Door colour</label>
+        <div class="picker"><input id="color" type="color" value="#3a86c8"></div>
+
+        <label for="image">Picture (optional) <span class="hint">Address of an image on your site, shown inside the doorway</span></label>
+        <input id="image" type="url" placeholder="https://" autocomplete="off" spellcheck="false" aria-describedby="image-error">
+        <p class="error" id="image-error" hidden></p>
+
+        <div class="actions">
+          <button class="button" type="submit">Open it on GitHub</button>
+          <button class="button quiet" type="button" id="copy">Copy the file</button>
+        </div>
+      </form>
+      <div class="door" aria-hidden="true">
+        <div class="sign"><span id="sign-color"></span><div><b id="sign-title"></b><small id="sign-author"></small></div></div>
+        <div class="arch" id="arch"></div>
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <div>
+      <p>GitHub opens with your file filled in. If it asks, let it make a fork. Then press <b>Commit changes</b> or <b>Propose changes</b>, and <b>Create pull request</b>.</p>
+      <p>If the file comes up empty, use <b>Copy the file</b> here and paste it in. Save it as <code id="filename">worlds/my-world.json</code>.</p>
+      <p>A check tells you if anything needs fixing. Once it's merged, your door appears in about a minute. After that just update your own site. You only come back here to change the sign.</p>
+    </div>
+  </section>
+
+  <section class="step" id="know">
+    <h2>Good to know</h2>
+    <div>
+      <ul>
+        <li>People's browsers connect directly to each other, so anyone online on Omnia could work out another visitor's IP address.</li>
+        <li>The lobby is public. Anyone with the link can walk in and chat.</li>
+        <li>Nothing is saved between visits except your name and colour.</li>
+        <li>Made something for the Ordinary Game Jam? It already understands visitors from here and can send them back, so go straight to step 3. Its other portals still lead to jam games.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script type="module" src="join.js"></script>
+</body>
+</html>
