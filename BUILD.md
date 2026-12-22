@@ -62,7 +62,8 @@ It is a plain ES module: no build step, no account, no key. With a bundler, mark
 | `omnia.set({ x, y })` | Share your state with people in this world. Call it as often as you like, it is sent 12 times a second at most. |
 | `omnia.here` | A `Map` of the other people in this world: `id -> { id, name, color, state }`. |
 | `omnia.say(text)` | Chat to people in this world. |
-| `omnia.send(data)` | Send any JSON, such as a dropped item or a drum hit. Arrives as a `message` event. |
+| `omnia.send(data, id)` | Send any JSON, such as a dropped item or a drum hit. Arrives as a `message` event. Leave out `id` to reach everyone here. |
+| `omnia.stream(mediaStream, info)` | Send live video or sound to everyone here, including people who arrive later. One at a time, and `null` stops it. |
 | `omnia.people` | Everyone on the whole network, in the same shape plus `world` (the id of where they are). |
 
 | `omnia.on(name, fn)` | Gives you |
@@ -70,6 +71,7 @@ It is a plain ES module: no build step, no account, no key. With a bundler, mark
 | `'join'`, `'leave'`, `'change'` | the person |
 | `'chat'` | `{ id, self, name, color, text }`. Your own lines come back too, with `self: true`. |
 | `'message'` | `{ from, data }` |
+| `'stream'` | `{ from, stream, info }`. Put `stream` in a video's `srcObject`. |
 | `'people'` | nothing. Someone on the network moved worlds, arrived or left. |
 | `'me'` | your new name and colour |
 | `'status'` | `'online'` or `'offline'` |

@@ -11,7 +11,8 @@
 //   omnia.here                  Map of people in this world: id -> { name, color, state }
 //   omnia.say('hi')             chat with people in this world
 //   omnia.send(anything)        send your own game messages
-//   omnia.on('chat', fn)        events: join, leave, change, chat, message, people, me, status
+//   omnia.stream(mediaStream)   show everyone in this world a video or sound, live
+//   omnia.on('chat', fn)        events: join, leave, change, chat, message, stream, people, me, status
 //
 // Full guide: BUILD.md in the Omnia repo.
 
@@ -154,6 +155,7 @@ async function connect({ home = DEFAULT_HOME, multiplayer = true } = {}) {
   const here = new Map();   // just this world
   let state = {};
   let net = null;
+  let casting = null;
   let leaving = false;
 
   const omnia = {
@@ -190,8 +192,19 @@ async function connect({ home = DEFAULT_HOME, multiplayer = true } = {}) {
       emit('chat', { id: 'me', self: true, name: me.name, color: me.color, text });
     },
 
-    /** Send any JSON to people in this world. They get it as a 'message' event. */
-    send(data) { net?.message(data); },
+    /** Send any JSON to people in this world, or to one of them by id. They get it as a 'message' event. */
+    send(data, id) { net?.message(data, id); },
+
+    /**
+     * Send a live MediaStream (a video, a shared screen, a microphone) to everyone in this world, including
+     * people who arrive later. They get a 'stream' event with { from, stream, info }. One at a time: a new
+     * stream replaces the last, and null stops.
+     */
+    stream(mediaStream, info = null) {
+      const old = casting;
+      casting = mediaStream ? { stream: mediaStream, info } : null;
+      net?.cast(casting, old);
+    },
 
     /** How many people are in a world right now, counting you. */
     count(id) {
@@ -218,8 +231,8 @@ async function connect({ home = DEFAULT_HOME, multiplayer = true } = {}) {
   addEventListener('pagehide', () => net?.leave());
 
   if (multiplayer) {
-    startNetwork(home, omnia, { emit, people, here, getState: () => state }).then(
-      n => { net = n; n.hello(); },
+    startNetwork(home, omnia, { emit, people, here, getState: () => state, getCast: () => casting }).then(
+      n => { net = n; n.hello(); if (casting) n.cast(casting); },
       err => {
         console.warn('[omnia] multiplayer is offline, everything else still works.', err);
         omnia.status = 'offline';
@@ -247,7 +260,7 @@ async function loadWorlds(home) {
 
 // Everyone on the network shares one peer-to-peer room, so any world can show who is
 // where. Positions, chat and messages go only to people in the same world.
-async function startNetwork(home, omnia, { emit, people, here, getState }) {
+async function startNetwork(home, omnia, { emit, people, here, getState, getCast }) {
   const { joinRoom } = await import('./vendor/trystero.js');
   const room = joinRoom({ appId: 'omnia:' + home, identity: 'none', relayConfig: { warnOnRelayFailure: false } }, 'network');
   const hello = room.makeAction('hello');
@@ -286,6 +299,7 @@ async function startNetwork(home, omnia, { emit, people, here, getState }) {
       const isNew = !here.has(peerId);
       here.set(peerId, p);
       emit(isNew ? 'join' : 'change', p);
+      if (isNew && getCast()) sendStream(getCast(), [peerId]);
     }
     emit('people');
   });
@@ -311,6 +325,27 @@ async function startNetwork(home, omnia, { emit, people, here, getState }) {
     if (p) emit('message', { from: p, data });
   });
 
+  room.onPeerStream((stream, { peerId, metadata }) => {
+    const p = here.get(peerId);
+    if (p) emit('stream', { from: p, stream, info: metadata ?? null });
+  });
+
+  function sendStream({ stream, info }, target) {
+    if (!target.length) return;
+    quiet(room.addStream(stream, { target, metadata: info }).then(() => {
+      // Browsers start video calls at a modest quality. Let films go higher where the connection allows.
+      for (const id of target) {
+        for (const sender of room.getPeers()[id]?.connection?.getSenders() || []) {
+          if (sender.track?.kind !== 'video') continue;
+          const settings = sender.getParameters();
+          if (!settings.encodings?.length) continue;
+          settings.encodings[0].maxBitrate = 5_000_000;
+          quiet(sender.setParameters(settings));
+        }
+      }
+    }));
+  }
+
   let timer = null;
   await room.ready;
   omnia.status = 'online';
@@ -322,7 +357,14 @@ async function startNetwork(home, omnia, { emit, people, here, getState }) {
       timer ??= setTimeout(() => { timer = null; toHere(move, getState()); }, 1000 / STATE_HZ);
     },
     say: text => toHere(chat, text),
-    message: data => toHere(message, data),
+    message(data, id) {
+      if (id === undefined) toHere(message, data);
+      else if (here.has(id)) quiet(message.send(data, { target: id }));
+    },
+    cast(next, old) {
+      if (old) { try { room.removeStream(old.stream); } catch {} }
+      if (next) sendStream(next, [...here.keys()]);
+    },
     leave: () => quiet(room.leave()),
   };
 }

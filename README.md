@@ -25,11 +25,28 @@ other locally. `npm test` checks the kit and every file in `worlds/`.
 | `kit/dock.js` | The Travel and Chat button, works on any page |
 | `worlds/*.json` | One file per world. One file each means pull requests never clash. |
 | `join.html`, `join.js` | The guide and the form that writes that file |
+| `cinema/` | The Picture House: a cinema where everyone sees the same moment |
 | `starter/` | A small world to copy. Live as Starter Meadow, and published as the template repo. |
 | `tools/` | Checks and builds `worlds.json`, and the local server |
 | `omnia.config.json` | Name, public address and repos |
 
 Worlds load the kit from this site, so a push to `kit/` changes every world at once. Keep its functions backwards compatible.
+
+## The Picture House
+
+Anyone inside can add to the queue and use the controls. What shows where depends on where the video comes from:
+
+| Source | On a computer or phone | In a headset |
+| --- | --- | --- |
+| Link to a video file | Yes | If the site allows it. The queue says "not in VR" when it doesn't. |
+| YouTube link | Yes | No. YouTube only plays inside its own web page player. |
+| File on your computer | Yes | Yes |
+| Shared tab or window | Yes | Yes. This is how to show YouTube to someone in VR. |
+
+Files and shared tabs are streamed from the person sharing, one copy for each viewer, so a big audience needs a good upload
+speed. They leave the queue when that person does. `cinema/reel.js` keeps everyone in step and is covered by `npm test`.
+
+The short films in the queue are by the Blender Foundation, CC BY 3.0, played from Wikimedia Commons.
 
 ## Looking after it
 
