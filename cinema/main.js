@@ -313,27 +313,32 @@ function see(p) {
   }
   o.to = at; o.person = p; o.seat = Number.isInteger(s.s) ? s.s : null;
   if (o.dressed !== p.name + p.color) { o.avatar.dress(p); o.dressed = p.name + p.color; }
+  // Sat down before hearing who was already there: the newcomer moves along. Picked at random, in case both are new.
+  if (me.seat && o.seat === me.seat.id && performance.now() - satAt < 15000) { me.seat = null; sit(freeSeats()[Math.floor(Math.random() * 3)]); }
 }
 function forget(id) { const o = others.get(id); o?.avatar.remove(); o?.label.remove(); others.delete(id); }
 omnia.on('chat', m => { const o = others.get(m.id); o?.avatar.speak(m.text); o?.label.speak(m.text); });
 
 // ---------- sitting and walking ----------
 const taken = id => [...others.values()].some(o => o.seat === id);
+let satAt = 0;
 const eyeLevel = () => (me.seat ? 1.3 : 1.55);
 function sit(seat) {
   if (!seat || taken(seat.id)) { if (seat) toast('Someone is sitting there'); return; }
+  satAt = performance.now();
   Object.assign(me, { seat, x: seat.x, y: seat.y, z: seat.z - 0.1, yaw: 0 });
   me.yaw = Math.atan2(me.x - SCREEN.x, me.z - SCREEN.z) * 0.8;
   me.pitch = Math.atan2(SCREEN.y - 0.4 - me.y - 1.3, me.z - SCREEN.z);
   if (vr?.active) vr.place({ ...me, seated: true });
 }
-function bestSeat() {
+/** Best first: near friends, then the middle. */
+function freeSeats() {
   const friends = [...others.values()].filter(o => o.seat !== null).map(o => theatre.seats[o.seat]).filter(Boolean);
   const cost = s => {
     const near = friends.length ? Math.min(...friends.map(f => Math.hypot(f.x - s.x, (f.z - s.z) * 1.6))) : 0;
     return near * 3 + Math.abs(s.x) + Math.abs(s.row - 2) * 1.2;
   };
-  return theatre.seats.filter(s => !taken(s.id)).sort((a, b) => cost(a) - cost(b))[0];
+  return theatre.seats.filter(s => !taken(s.id)).sort((a, b) => cost(a) - cost(b));
 }
 
 const keys = new Set();
@@ -442,10 +447,10 @@ if (renderer) {
 // ---------- each frame ----------
 function whatToShow() {
   const item = reel.current;
-  if (!item) return { card: { title: 'The Omnia Picture House', lines: ['Add a video to raise the curtain'] } };
+  if (!item) return { card: { house: true, lines: ['Add a video to raise the curtain'] } };
   if (problem) return { card: { title: item.title, lines: [problem] } };
   if (needsClick) return { card: { title: item.title, lines: ['Click anywhere to start the sound and picture'] } };
-  if (reel.position < 0) return { card: { title: item.title, count: Math.max(1, Math.ceil(-reel.position)) } };
+  if (reel.position < 0) return { card: { title: item.title, count: Math.max(1, Math.ceil(-reel.position)), sweep: 1 - (-reel.position % 1 || 1) } };
   if (player?.video) return { video: player.video };
   if (player && (item.kind === 'youtube' || item.flat)) {
     if (!vr?.active) return { hole: true };
@@ -525,7 +530,7 @@ function frame(now) {
   const view = whatToShow();
   theatre.show(view);
   const mood = !reel.current ? 'empty' : reel.play.on ? 'playing' : 'paused';
-  theatre.update(dt, time, mood, view.video);
+  theatre.update(dt, time, mood, view, reel.current?.title, reel.queue[0]?.title);
 
   stage.classList.toggle('shown', Boolean(view.hole));
   if (view.hole && !inVR) {
@@ -583,7 +588,7 @@ function enter(how) {
   if (inside) return;
   if (!omnia.known) omnia.setMe({ name: $('name').value });
   inside = true;
-  if (how === 'stand') Object.assign(me, { x: 0, z: 9.5, yaw: 0, pitch: 0.05 }); else sit(bestSeat());
+  if (how === 'stand') Object.assign(me, { x: 0, z: 9.5, yaw: 0, pitch: 0.05 }); else sit(freeSeats()[0]);
   load();
   if (!reel.current) openQueue(true);
 }

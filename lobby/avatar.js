@@ -25,7 +25,7 @@ export function buildAvatar(scene, tagLayer) {
   };
   part(body, coat, 0, 0.92, 0);
   part(pack, trim, 0, 0.9, -0.44);
-  for (const x of [-0.15, 0.15]) part(eye, dark, x, 1.2, 0.385);
+  const eyes = [-0.15, 0.15].map(x => part(eye, dark, x, 1.2, 0.385)), blink = Math.random() * 4;
   const hands = [-1, 1].map(s => part(hand, trim, s * 0.53, 0.8, 0.05));
   const feet = [-1, 1].map(s => part(foot, trim, s * 0.2, 0.13, 0.04));
   scene.add(group);
@@ -56,6 +56,7 @@ export function buildAvatar(scene, tagLayer) {
     },
     animate(dt, time, speed, airborne, move) {
       const walking = speed > 0.4;
+      for (const e of eyes) e.scale.y = (time + blink) % 4.3 < 0.13 ? 0.12 : 1;
       stride += dt * Math.min(speed, 12) * 1.75;
       const swing = walking ? Math.sin(stride) : 0;
       const sit = move === 'sit', dance = move === 'dance', wave = move === 'wave';

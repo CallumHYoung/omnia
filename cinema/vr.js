@@ -33,20 +33,20 @@ export function setupVR({ renderer, scene, camera, rig, theatre, status, actions
     drawn = key;
     buttons = [];
     g.clearRect(0, 0, W, H);
-    g.fillStyle = '#16202b'; g.beginPath(); g.roundRect(0, 0, W, H, 36); g.fill();
+    g.fillStyle = '#1d1315'; g.beginPath(); g.roundRect(0, 0, W, H, 36); g.fill();
     g.textBaseline = 'middle';
     const button = (id, label, x, y, w, h, strong) => {
       const over = pointedAt === id;
       buttons.push({ id, x, y, w, h });
-      g.fillStyle = over ? '#ffd970' : strong ? '#ffc83d' : '#2b3b4c';
+      g.fillStyle = over ? '#ffd970' : strong ? '#ffc83d' : '#4a353b';
       g.beginPath(); g.roundRect(x, y, w, h, 18); g.fill();
-      g.fillStyle = over || strong ? '#16202b' : '#ffffff';
+      g.fillStyle = over || strong ? '#1d1315' : '#ffffff';
       g.textAlign = 'center'; fit(label, x + w / 2, y + h / 2 + 3, w - 24, 38);
     };
     g.textAlign = 'left'; g.fillStyle = '#ffffff';
     if (s.title) {
       fit(s.title, 48, 66, W - 96, 50, 900);
-      g.fillStyle = '#b9c4ce'; fit(s.next ? 'Next: ' + s.next : 'Nothing queued after this', 48, 122, W - 96, 32, 500);
+      g.fillStyle = '#cdbfb0'; fit(s.next ? 'Next: ' + s.next : 'Nothing queued after this', 48, 122, W - 96, 32, 500);
       if (s.length) {
         buttons.push({ id: 'seek', x: 48, y: 150, w: W - 96, h: 76 });
         g.fillStyle = '#3a4c5e'; g.beginPath(); g.roundRect(48, 180, W - 96, 16, 8); g.fill();
@@ -57,7 +57,7 @@ export function setupVR({ renderer, scene, camera, rig, theatre, status, actions
       button('forward', '+10 s', 568, 280, 200, 110); button('skip', 'Skip', 788, 280, 188, 110);
     } else {
       fit('Nothing playing', 48, 66, W - 96, 50, 900);
-      g.fillStyle = '#b9c4ce'; fit('Pick a short film, or ask someone on a computer to add one.', 48, 122, W - 96, 32, 500);
+      g.fillStyle = '#cdbfb0'; fit('Pick a short film, or ask someone on a computer to add one.', 48, 122, W - 96, 32, 500);
       s.shelf.forEach((name, i) => button('shelf' + i, name, 48 + i * 316, 190, 296, 200, i === 0));
     }
     button('quieter', 'Quieter', 48, 414, 250, 100); button('louder', 'Louder', 726, 414, 250, 100);

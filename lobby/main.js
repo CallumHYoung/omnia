@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.js';
 import { join, COLORS } from '../kit/omnia.js';
 import { mountDock } from '../kit/dock.js';
 import { layout, buildIsland, buildDoor, DOOR_WIDTH } from './island.js';
+import { smooth } from './shapes.js';
 import { buildAvatar, MOVES } from './avatar.js';
 
 const $ = id => document.getElementById(id);
@@ -21,25 +22,29 @@ try {
   $('moves').hidden = true;
   dock.openTravel();
 }
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (renderer) start();
 
 function start() {
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 480);
 
   const plan = layout(omnia.worlds.length);
-  const island = buildIsland(scene, plan);
-  const doors = plan.doors.map((place, i) => buildDoor(scene, place, omnia.worlds[i] || null));
+  const island = buildIsland(scene, plan, omnia.worlds);
+  const doors = plan.doors.map((place, i) => buildDoor(scene, place, omnia.worlds[i] || null, { grand: true, index: i }));
+  const live = doors.filter(d => d.world);
+  /** What you'd stand on here: the ground, or the steps up to a door. */
+  const floorAt = (x, z, y) => doors.reduce((top, d) => Math.max(top, d.height(x, z)), island.floor(x, z, y));
   const solids = [...island.solids, ...doors.flatMap(d => d.solids)];
   Promise.all(['900 40px Overpass', '700 40px Overpass'].map(f => document.fonts.load(f)))
     .then(() => doors.forEach(d => d.redraw()), () => {});
 
   // ---------- you ----------
-  const me = { x: 0, y: 0, z: 7.5, turn: Math.PI, vx: 0, vz: 0, vy: 0, move: '', seat: 0 };
+  const me = { x: 0, y: 0, z: 7.6, turn: Math.PI, vx: 0, vz: 0, vy: 0, move: '', seat: 0, grounded: true, shown: 0 }; // shown: height as drawn, eased over steps
   const avatar = buildAvatar(scene, $('tags'));
   avatar.dress(omnia.me);
-  const look = { yaw: 0, pitch: 0.26, distance: 8 };
+  const look = { yaw: 0, pitch: 0.22, distance: 8 };
 
   const cameFrom = doors.find(d => d.world && d.world.id === omnia.from?.id);
   if (cameFrom) {
@@ -49,10 +54,12 @@ function start() {
     me.z = z + Math.cos(facing) * 5;
     me.turn = facing;
     look.yaw = facing + Math.PI;
+    cameFrom.uniforms.burst.value = 1; // the light you came through, fading behind you
   } else {
     // Spread arrivals out so friends don't land inside each other.
     me.x = (Math.random() - 0.5) * 5;
   }
+  me.y = floorAt(me.x, me.z, 0);
 
   // ---------- controls ----------
   const keys = new Set();
@@ -108,12 +115,12 @@ function start() {
   function stand() { me.move = ''; me.seat = 0; }
   function act(move) {
     if (move === 'jump') {
-      if (me.y <= me.seat + 0.001) { stand(); me.vy = 8; me.y += 0.01; }
+      if (me.grounded) { stand(); me.vy = 8; me.y += 0.01; me.grounded = false; }
       return;
     }
     const again = me.move === move;
     stand();
-    if (again) return;
+    if (again || !me.grounded) return;
     me.move = move;
     if (move === 'sit') {
       const gap = s => Math.hypot(s.x - me.x, s.z - me.z);
@@ -147,7 +154,12 @@ function start() {
   omnia.on('leave', p => { others.get(p?.id)?.avatar.remove(); others.delete(p?.id); });
   omnia.on('chat', m => (m.self ? avatar : others.get(m.id)?.avatar)?.speak(m.text));
   omnia.on('me', m => avatar.dress(m));
-  const recount = () => doors.forEach(d => d.world && d.setCount(omnia.count(d.world.id)));
+  const recount = () => {
+    for (const d of live) {
+      d.setPeople([...omnia.people.values()].filter(p => p.world === d.world.id).map(p => p.color));
+      d.setCount(omnia.count(d.world.id));
+    }
+  };
   omnia.on('people', () => { recount(); cardFor = undefined; });
 
   // ---------- the card for the door you're near ----------
@@ -174,7 +186,15 @@ function start() {
   recount();
 
   // ---------- each frame ----------
-  let shared = '', gone = false;
+  let shared = '', gone = null;
+
+  /** Through the door: the light takes you first, then the page changes. */
+  function leave(door) {
+    gone = door;
+    me.move = '';
+    $('tags').hidden = true;
+    setTimeout(() => { if (!omnia.travel(door.world)) { gone = null; $('tags').hidden = false; } }, still ? 0 : 420);
+  }
 
   // where a point is from a door's point of view
   function side({ place }, x, z) {
@@ -193,7 +213,7 @@ function start() {
     const top = held('ShiftLeft', 'ShiftRight') ? 10.5 : 6.5;
     const sin = Math.sin(look.yaw), cos = Math.cos(look.yaw);
     const wantX = (-sin * f + cos * r) * top, wantZ = (-cos * f - sin * r) * top;
-    const grip = 1 - Math.exp(-dt * (me.y > 0.01 ? 4 : 13));
+    const grip = 1 - Math.exp(-dt * (me.grounded ? 13 : 4));
     me.vx += (wantX - me.vx) * grip;
     me.vz += (wantZ - me.vz) * grip;
 
@@ -211,37 +231,78 @@ function start() {
       me.turn += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 12));
     }
 
-    // gravity, and the sea if you walk off the edge
-    const overLand = Math.hypot(me.x, me.z) < plan.radius && me.y > -0.6;
-    const floor = overLand ? me.seat : -Infinity;
-    if (me.y > floor) me.vy -= 22 * dt;
+    // gravity, steps and slopes, and the sea if you walk off the edge
+    const ground = me.seat || floorAt(me.x, me.z, me.y);
+    if (me.grounded && me.y > ground && me.y - ground < 0.4) me.y = ground; // walk down steps rather than falling off them
+    if (me.y > ground) me.vy -= 22 * dt;
     me.y += me.vy * dt;
-    if (me.y <= floor) { me.y = floor; me.vy = 0; }
+    me.grounded = me.y <= ground;
+    if (me.grounded) { me.y = ground; me.vy = 0; }
     if (me.y < -5) Object.assign(me, { x: 0, y: 6, z: 5, vx: 0, vz: 0, vy: 0 });
+    me.shown += (me.y - me.shown) * (me.grounded ? 1 - Math.exp(-dt * 18) : 1);
 
     let nearest = null, nearestGap = 4.6;
     doors.forEach((d, i) => {
       const now = side(d, me.x, me.z);
       const crossed = before[i] * now.through <= 0 && Math.abs(now.through) < 1 && Math.abs(now.across) < DOOR_WIDTH / 2;
-      if (d.world && entered && !gone && crossed && me.y < 2.5) gone = omnia.travel(d.world);
+      if (d.world && entered && !gone && crossed && me.y < 2.7) leave(d);
       const gap = Math.hypot(now.across, now.through);
       if (gap < nearestGap) { nearest = d; nearestGap = gap; }
       const near = d.uniforms.near;
-      near.value += ((gap < 4.6 ? 1 : 0) - near.value) * (1 - Math.exp(-dt * 6));
+      near.value += ((entered ? smooth(8, 3, gap) : 0) - near.value) * (1 - Math.exp(-dt * 5));
+      const burst = d.uniforms.burst;
+      if (gone === d) burst.value = Math.min(1, burst.value + dt * 2.6);
+      else if (entered) burst.value = Math.max(0, burst.value - dt * 0.8);
     });
-    showCard(entered ? nearest : null);
+    showCard(entered && !gone ? nearest : null);
   }
 
-  const eye = new THREE.Vector3(), target = new THREE.Vector3();
+  // The nearest doors light up the ground and the people in front of them. A few lights, handed from door to door.
+  const lights = live.slice(0, 3).map(d => {
+    const lamp = new THREE.PointLight(d.world.color, 0, 11, 1.5);
+    scene.add(lamp);
+    return { lamp, door: null, level: 0 };
+  });
+  function shine(dt) {
+    const wanted = [...live].sort((a, b) => Math.hypot(a.place.x - me.x, a.place.z - me.z) - Math.hypot(b.place.x - me.x, b.place.z - me.z)).slice(0, lights.length);
+    for (const l of lights) {
+      const keep = wanted.includes(l.door);
+      if (!keep && l.level < 0.02) {
+        l.door = wanted.find(d => !lights.some(o => o.door === d)) || null;
+        if (l.door) {
+          const { x, z, facing } = l.door.place;
+          l.lamp.position.set(x + Math.sin(facing) * 1.5, 2.1, z + Math.cos(facing) * 1.5);
+          l.lamp.color.copy(l.door.uniforms.color.value);
+        }
+      }
+      l.level += ((keep ? 1 : 0) - l.level) * (1 - Math.exp(-dt * 5));
+      const u = l.door?.uniforms;
+      l.lamp.intensity = u ? l.level * (6 + u.near.value * 9 + Math.min(5, u.crowd.value) * 2 + u.burst.value * 50) : 0;
+    }
+  }
+
+  const eye = new THREE.Vector3(), target = new THREE.Vector3(), aimed = new THREE.Vector3(0, 2, 0);
+  const from = { eye: new THREE.Vector3(), target: new THREE.Vector3(), t: 1 }; // where the camera glides in from
   let following = false;
   function aim(dt, time) {
     if (!entered) {
-      const a = time * 0.06;
-      camera.position.set(Math.sin(a) * (plan.ring + 9), 10, Math.cos(a) * (plan.ring + 9));
-      camera.lookAt(0, 1.5, 0);
+      // Circling low over the water, looking across the fire at the doors beyond.
+      const a = (still ? 0.6 : time * 0.045) + 0.4, r = plan.ring + 7.5;
+      camera.position.set(Math.sin(a) * r, 8.2 + Math.sin(a * 2) * 1.2, Math.cos(a) * r);
+      aimed.set(Math.sin(a) * -3, 1.6, Math.cos(a) * -3);
+      camera.lookAt(aimed);
       return;
     }
-    target.set(me.x, Math.max(me.y, -1) + 1.7, me.z);
+    if (gone && !still) {
+      // Drawn in through the opening, whichever side you came from.
+      const { x, z } = gone.place, dx = camera.position.x - x, dz = camera.position.z - z, away = Math.hypot(dx, dz) || 1;
+      eye.set(x + (dx / away) * 0.7, 2.1, z + (dz / away) * 0.7);
+      camera.position.lerp(eye, 1 - Math.exp(-dt * 5.5));
+      aimed.lerp(target.set(x - (dx / away) * 2, 2, z - (dz / away) * 2), 1 - Math.exp(-dt * 7));
+      camera.lookAt(aimed);
+      return;
+    }
+    target.set(me.x, Math.max(me.shown, -1) + 1.75, me.z);
     const dx = Math.sin(look.yaw) * Math.cos(look.pitch), dz = Math.cos(look.yaw) * Math.cos(look.pitch);
     // Come closer when a door would stand between the camera and you.
     let distance = look.distance;
@@ -249,38 +310,62 @@ function start() {
       const a = side(d, me.x, me.z), b = side(d, me.x + dx * distance, me.z + dz * distance);
       if (a.through * b.through >= 0) continue;
       const t = a.through / (a.through - b.through);
-      if (Math.abs(a.across + (b.across - a.across) * t) < 2.6) distance = Math.max(2.4, distance * t - 0.6);
+      if (Math.abs(a.across + (b.across - a.across) * t) < 2.9) distance = Math.max(2.4, distance * t - 0.6);
     }
-    eye.set(target.x + dx * distance, Math.max(0.6, target.y + Math.sin(look.pitch) * distance), target.z + dz * distance);
-    camera.position.lerp(eye, following ? 1 - Math.exp(-dt * 14) : 1);
+    eye.set(target.x + dx * distance, target.y + Math.sin(look.pitch) * distance, target.z + dz * distance);
+    eye.y = Math.max(eye.y, Math.max(-1.2, island.floor(eye.x, eye.z, 9)) + 0.5); // stay above the knolls and the sea
+    if (!following) {
+      from.eye.copy(camera.position); from.target.copy(aimed);
+      from.t = still || omnia.known ? 1 : 0;
+    }
+    if (from.t < 1) {
+      // The first few seconds: swoop down from the welcome view to just behind you.
+      from.t = Math.min(1, from.t + dt / 2.2);
+      const k = smooth(0, 1, from.t);
+      camera.position.lerpVectors(from.eye, eye, k);
+      aimed.lerpVectors(from.target, target, smooth(0, 0.8, from.t));
+    } else {
+      camera.position.lerp(eye, following ? 1 - Math.exp(-dt * 14) : 1);
+      aimed.copy(target);
+    }
     following = true;
-    camera.lookAt(target);
+    camera.lookAt(aimed);
   }
 
-  let width = 0, height = 0;
+  let width = 0, height = 0, sharp = Math.min(devicePixelRatio, 2);
   function fit() {
     if (innerWidth === width && innerHeight === height) return;
     width = innerWidth; height = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(sharp);
     renderer.setSize(width, height, false);
     camera.aspect = width / Math.max(1, height);
     camera.fov = camera.aspect < 0.8 ? 68 : 55;
     camera.updateProjectionMatrix();
   }
 
+  // Slower machines get a softer picture rather than a jerky one.
+  let slow = 0;
+  function pace(ms) {
+    slow = Math.max(0, slow + (ms > 24 && ms < 200 ? 1 : -1.5));
+    if (slow < 70 || sharp <= 0.8) return;
+    slow = 0; sharp = Math.max(0.8, sharp * 0.8); width = 0;
+  }
+
   let last = performance.now();
   renderer.setAnimationLoop(now => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)), time = now / 1000;
+    pace(now - last);
     last = now;
     fit();
     step(dt);
+    shine(dt);
     island.update(time);
     for (const d of doors) d.uniforms.time.value = time;
 
-    avatar.group.visible = entered;
-    avatar.group.position.set(me.x, me.y, me.z);
+    avatar.group.visible = entered && !(gone && gone.uniforms.burst.value > 0.75);
+    avatar.group.position.set(me.x, me.shown, me.z);
     avatar.group.rotation.y = me.turn;
-    avatar.animate(dt, time, Math.hypot(me.vx, me.vz), me.y > me.seat + 0.02, me.move);
+    avatar.animate(dt, time, Math.hypot(me.vx, me.vz), !me.grounded, me.move);
 
     for (const o of others.values()) {
       const k = 1 - Math.exp(-dt * 11);
@@ -292,7 +377,7 @@ function start() {
       if (dt > 0) o.speed += ((far ? 0 : Math.hypot(o.x - x, o.z - z) / dt) - o.speed) * 0.25;
       o.avatar.group.position.set(o.x, o.y, o.z);
       o.avatar.group.rotation.y = o.turn;
-      o.avatar.animate(dt, time, o.speed, o.y > 0.06 && o.to.move !== 'sit', o.to.move);
+      o.avatar.animate(dt, time, o.speed, o.y > floorAt(o.x, o.z, o.y) + 0.12 && o.to.move !== 'sit', o.to.move);
     }
 
     aim(dt, time);
