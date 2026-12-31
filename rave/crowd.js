@@ -26,12 +26,12 @@ export function buildCrowd(scene, shared, clear, count = 620) {
   }
   g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(place), 4)); g.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 3)); g.setAttribute('dance', new THREE.InstancedBufferAttribute(new Float32Array(dance), 4));
   g.instanceCount = place.length / 4;
-  const u = { hands: { value: 0 }, lights: { value: 0 }, me: { value: new THREE.Vector3() }, rim: { value: new THREE.Color('#ffffff') } };
+  const u = { hands: { value: 0 }, lights: { value: 0 }, me: { value: new THREE.Vector3() }, space: { value: 1.7 }, rim: { value: new THREE.Color('#ffffff') } };
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, shared, u);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 place, dance; attribute vec3 tint; attribute float part; uniform float beat, energy, hands, lights; uniform vec3 me; varying vec3 vTint; varying float vLit;`)
+        attribute vec4 place, dance; attribute vec3 tint; attribute float part; uniform float beat, energy, hands, lights; uniform vec3 me; uniform float space; varying vec3 vTint; varying float vLit;`)
       .replace('#include <beginnormal_vertex>', 'float cy = cos(place.z + sin(beat * .39 + dance.x * 6.) * .3), sy = sin(place.z + sin(beat * .39 + dance.x * 6.) * .3); vec3 objectNormal = vec3(normal.x * cy + normal.z * sy, normal.y, normal.z * cy - normal.x * sy);')
       .replace('#include <begin_vertex>', `
         float b = beat - (dance.x - .5) * .16, jump = pow(abs(sin(3.14159 * b)), .75) * energy * (.12 + .42 * dance.y);
@@ -46,7 +46,7 @@ export function buildCrowd(scene, shared, clear, count = 620) {
         if (part > 2.5) { transformed.y -= jump * .3; vTint = tint * .5; }
         transformed.x += transformed.y * .13 * sin(3.14159 * b + dance.y * 2.) * energy; transformed.y += jump;
         transformed *= place.w; transformed = vec3(transformed.x * cy + transformed.z * sy, transformed.y, transformed.z * cy - transformed.x * sy);
-        vec2 stand = place.xy, away = stand - me.xz; float far = length(away); stand += away / max(far, .01) * max(0., 1.7 - far) * .95;
+        vec2 stand = place.xy, away = stand - me.xz; float far = length(away); stand += away / max(far, .01) * max(0., space - far) * .95;
         transformed.xz += stand;`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying float vLit; uniform vec3 rim; uniform float kick, black;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint * .34;')

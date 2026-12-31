@@ -1,5 +1,5 @@
 /* The room's own colour comes in as --room and changes with the DJ. Everything else stays dark and quiet, so the show doesn't have to compete. */
-.rave { --night: #0d0b10; --lift: #211c28; --edge: #ffffff24; --dim: #b8b0c2; --room: #ff4a12; --on-room: #0d0b10; --title: "Dela Gothic One", var(--font); position: fixed; inset: 0; overflow: hidden; background: #000; color: #fff; }
+.rave { --night: #0d0b10; --lift: #211c28; --edge: #ffffff24; --dim: #b8b0c2; --room: #ff4a12; --on-room: #0d0b10; --title: "Dela Gothic One", var(--font); --bar: 64px; position: fixed; inset: 0; overflow: hidden; background: #000; color: #fff; }
 #flat { position: absolute; inset: 0; overflow: hidden; }
 #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; background: #000; visibility: hidden; }
 #stage.shown { visibility: visible; }
@@ -12,7 +12,7 @@
 .rave :focus-visible { outline-color: var(--room); }
 
 .bar, .panel, .decks, #toast { background: var(--night); color: #fff; box-shadow: inset 0 0 0 1px var(--edge); }
-.bar { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(860px, calc(100vw - 24px)); height: 64px; padding: 0 10px 0 20px; border-radius: 10px; display: flex; align-items: center; gap: 6px; transition: opacity .35s; }
+.bar { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(1000px, calc(100vw - 24px)); height: var(--bar); padding: 0 10px 0 20px; border-radius: 10px; display: flex; align-items: center; gap: 6px; transition: opacity .35s; }
 .on-now { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .on-now b, .on-now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .on-now b { color: var(--room); font-weight: 900; transition: color .6s; }
@@ -34,7 +34,7 @@ input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; backgroun
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; }
 input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 0; }
 
-.decks { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); width: min(860px, calc(100vw - 24px)); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.decks { position: absolute; left: 50%; bottom: calc(var(--bar) + 24px); transform: translateX(-50%); width: min(860px, calc(100vw - 24px)); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
 #decks-note { font-size: 15px; line-height: 1.35; color: var(--dim); padding: 0 4px; }
 #decks-note:empty { display: none; }
 #fx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
@@ -48,7 +48,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
 .cues label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
 .decks button.drop { background: var(--room); color: var(--on-room); font-weight: 900; padding-inline: 22px; }
 
-.panel { position: absolute; right: 12px; top: 12px; bottom: 88px; width: min(380px, calc(100vw - 24px)); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+.panel { position: absolute; right: 12px; top: 12px; bottom: calc(var(--bar) + 24px); width: min(380px, calc(100vw - 24px)); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
 .panel header { display: flex; justify-content: space-between; align-items: center; padding: 16px 10px 10px 20px; }
 .panel h2 { font: 400 26px/1.1 var(--title); }
 .panel h3 { font-size: 20px; }
@@ -88,6 +88,26 @@ legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
 #rooms b { display: block; padding-top: 3px; }
 #rooms small { display: block; font-size: 14px; color: var(--dim); padding-right: 8px; }
 
+#racks { display: grid; grid-template-columns: 1.35fr 1.2fr 1.1fr .8fr; padding: 0 20px 14px; margin: 0; } #racks button { padding-inline: 4px; }
+.panel #racks ~ .scroll { flex: 1; }
+.rack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rack button { border: 0; border-radius: 8px; background: var(--lift); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.15; padding: 0 4px 8px; display: flex; flex-direction: column; align-items: center; }
+.rack button:hover { background: #342c3e; }
+.rack button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--room); }
+.rack img { width: 100%; aspect-ratio: 1; display: block; }
+.dyes { display: flex; align-items: end; gap: 12px; padding: 12px 20px 16px; border-top: 1px solid #ffffff1c; }
+.dyes label { display: grid; justify-items: center; gap: 4px; margin: 0; font-size: 14px; cursor: pointer; }
+.dyes input { appearance: none; -webkit-appearance: none; width: 48px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.dyes input::-webkit-color-swatch-wrapper { padding: 0; }
+.dyes input::-webkit-color-swatch { border: 2px solid #ffffff8c; border-radius: 8px; }
+.dyes input::-moz-color-swatch { border: 2px solid #ffffff8c; border-radius: 8px; }
+.dyes .button { flex: 1; padding-inline: 8px; }
+#moves { bottom: auto; max-height: calc(100% - var(--bar) - 36px); }
+#steps { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
+#steps button { min-height: 44px; text-align: left; } #steps kbd { float: right; font: 700 13px/1.7 var(--font); color: var(--dim); }
+#wardrobe:not([hidden]) ~ #decks, #moves:not([hidden]) ~ #decks { display: none; }
+.tag .name:empty { display: none; }
+
 #toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(460px, calc(100vw - 24px)); text-align: center; padding: 11px 18px 8px; border-radius: 8px; font-weight: 700; line-height: 1.3; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #toast.on { opacity: 1; }
 .idle .bar { opacity: 0; pointer-events: none; }
@@ -103,10 +123,21 @@ legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
 .check small { display: block; font-weight: 500; color: var(--dim); font-size: 15px; }
 .rave.dropping::after { content: 'Drop it to line it up'; position: absolute; inset: 12px; display: grid; place-items: center; border: 4px dashed var(--room); border-radius: 12px; background: #000c; font-size: 28px; font-weight: 900; }
 
+@media (max-width: 1000px) { #volume { display: none; } }
 @media (max-width: 760px) {
+  .rave { --bar: 104px; }
+  .bar { flex-wrap: wrap; align-content: center; gap: 4px; padding: 0 8px; }
+  .on-now { flex: 1 0 100%; grid-template-columns: auto 1fr; gap: 8px; padding: 4px 6px 0; }
+  .bar button { flex: 1 1 auto; font-size: 15px; }
+  #wardrobe, #moves { top: 46%; bottom: calc(var(--bar) + 24px); max-height: none; }
+  #wardrobe header, #moves header { padding-top: 8px; padding-bottom: 4px; }
+  #racks { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; } #racks button { flex: none; padding-inline: 12px; }
+  .rack { grid-template-columns: repeat(4, 1fr); }
+  .dyes { padding-block: 8px 10px; } .dyes label { font-size: 0; gap: 0; }
+  #steps { grid-template-columns: repeat(3, 1fr); } #steps button { padding-inline: 8px; } #steps kbd { display: none; }
   #volume, #clock, #mute { display: none; }
-  .bar { padding-left: 14px; }
-  .bar button { padding-inline: 10px; }
+  .bar button { padding-inline: 8px; }
+  .bar button.strong { padding-inline: 10px; }
   .panel { left: 12px; width: auto; top: 64px; }
   #fx { grid-template-columns: repeat(6, 1fr); gap: 6px; }
   #fx button { height: 44px; padding-inline: 4px; grid-column: span 2; font-size: 15px; }

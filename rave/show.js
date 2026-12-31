@@ -182,9 +182,11 @@ export function buildShow(renderer) {
       film.texture?.dispose(); film.video = video; film.on = Boolean(video);
       if (video) { film.texture = new THREE.VideoTexture(video); film.texture.colorSpace = THREE.NoColorSpace; film.texture.generateMipmaps = false; u.film.value = film.texture; }
     },
+    /** What shiny things reflect in this room. */
+    get shine() { return room?.look.material.envMap; },
     get hasPicture() { return film.on; },
     /** s: from Ears. me: where you're standing. cleared: true when the front needs to be empty for a video. cheer: 0 to 1. */
-    update(s, me, { cleared = false, cheer = 0, soft = false, dim = 0 } = {}) {
+    update(s, me, { cleared = false, cheer = 0, soft = false, dim = 0, space = 1.7 } = {}) {
       for (const k of ['time', 'beat', 'kick', 'low', 'mid', 'high', 'energy', 'build', 'drop', 'brk']) u[k].value = s[k];
       u.bar.value = s.beat / 4; u.black.value = Math.max(s.black, dim);
       const calm = soft ? 0.25 : 1; u.kick.value *= soft ? 0.45 : 1;
@@ -200,7 +202,7 @@ export function buildShow(renderer) {
       hemi.intensity = (0.45 + 0.5 * s.energy) * lit; const c = room.col.spots;
       wash.forEach((l, i) => { l.color.copy(c[(i + Math.floor(s.beat / 4)) % c.length]); l.intensity = (24 + 34 * s.energy + 85 * u.kick.value * s.energy) * lit; });
       firelight.intensity = 190 * fire * lit;
-      crowd.u.me.value.set(me.x, me.y, me.z);
+      crowd.u.me.value.set(me.x, me.y, me.z); crowd.u.space.value = space;
       const hands = s.section === 'drop' ? 0.75 + 0.4 * s.kick : s.section === 'build' ? 0.15 + s.build * 0.8 : s.section === 'break' ? 0.12 : 0.2 * s.energy;
       crowd.u.hands.value += (clamp(hands + cheer * 0.5, 0, 1.2) - crowd.u.hands.value) * Math.min(1, s.dt * 5); crowd.u.lights.value = s.brk;
       lights(s);

@@ -383,8 +383,8 @@ canvas.addEventListener('pointermove', e => {
     if (Math.hypot(dx, dy) > 0.2) { stick.dx = dx / k; stick.dy = dy / k; }
   } else if (e.pointerId === drag.id) {
     const speed = 0.0042 * (camera.fov / 55);
-    me.yaw += (e.clientX - drag.x) * speed;
-    me.pitch = clamp(me.pitch + (e.clientY - drag.y) * speed, -1.2, 1.2);
+    me.yaw -= (e.clientX - drag.x) * speed;
+    me.pitch = clamp(me.pitch - (e.clientY - drag.y) * speed, -1.2, 1.2);
   }
   if (e.pointerId === drag.id) { drag.x = e.clientX; drag.y = e.clientY; }
 });

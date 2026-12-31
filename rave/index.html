@@ -46,6 +46,25 @@
   <input type="file" id="file" accept="video/*,audio/*,.mkv" hidden>
 </aside>
 
+<aside id="wardrobe" class="panel" aria-label="Your outfit" hidden>
+  <header><h2>Outfit</h2><button type="button" class="plain" id="close-wardrobe">Done</button></header>
+  <div class="picks" id="racks"></div>
+  <div class="scroll" id="rack"></div>
+  <div class="dyes">
+    <label><input type="color" id="dye-a">Main</label><label><input type="color" id="dye-b">Second</label><label><input type="color" id="dye-c">Lights</label>
+    <button type="button" class="button quiet" id="surprise">Surprise me</button>
+  </div>
+</aside>
+
+<aside id="moves" class="panel" aria-label="Dances" hidden>
+  <header><h2>Dance</h2><button type="button" class="plain" id="close-moves">Done</button></header>
+  <div class="scroll">
+    <div class="picks" id="steps"></div>
+    <p class="how">Everyone's dance lands on the same beat. You can walk around while you dance.</p>
+    <div class="picks"><button type="button" id="see-me" aria-pressed="false">Watch from behind</button><button type="button" id="stop-dance">Stop dancing</button></div>
+  </div>
+</aside>
+
 <p id="toast" role="status"></p>
 <div class="decks" id="decks" hidden aria-label="Your decks">
   <p id="decks-note"></p>
@@ -65,6 +84,8 @@
   <button type="button" id="hear" class="strong" hidden>Let the lights hear it</button>
   <button type="button" id="vote" hidden>Vote to skip</button>
   <button type="button" id="cheer">Cheer</button>
+  <button type="button" id="open-moves" aria-expanded="false" aria-controls="moves">Dance</button>
+  <button type="button" id="open-wardrobe" aria-expanded="false" aria-controls="wardrobe">Outfit</button>
   <button type="button" id="mute" aria-label="Mute, just for you" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path id="waves" d="M16 8a5.500 5.500 0 0 1 0 8M18.500 5a9.500 9.500 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume, just for you">
   <button type="button" id="open-panel" class="strong" aria-expanded="false">DJ line <span id="count"></span></button>
@@ -78,7 +99,7 @@
     <input id="name" type="text" maxlength="24" autocomplete="nickname"></div>
     <label class="check"><input type="checkbox" id="soft"> <span>Softer flashes<small>There are bright, fast lights inside.</small></span></label>
     <button class="button wide" value="in">Go in</button>
-    <p class="keys">WASD to walk, drag to look around, scroll to zoom, Space to cheer, Enter to chat, Q for the DJ line.</p>
+    <p class="keys">WASD to walk, drag to look around, scroll to zoom. F to dance, O for your outfit, V to see yourself. Space to cheer, Enter to chat, Q for the DJ line.</p>
     <p class="keys touch">Drag on the left to walk, on the right to look.</p>
   </form>
 </dialog>

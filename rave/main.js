@@ -2,7 +2,7 @@
 import * as THREE from '../lobby/vendor/three.js';
 import { join } from '../kit/omnia.js';
 import { mountDock } from '../kit/dock.js';
-import { buildAvatar, MOVES } from '../lobby/avatar.js';
+import { MOVES } from '../lobby/avatar.js';
 import { buildDoor } from '../lobby/island.js';
 import { youtubeId } from '../cinema/reel.js';
 import { openWeb, openFile, openTab, openStream, openYouTube, keepTime, inspect } from '../cinema/players.js';
@@ -13,6 +13,10 @@ import { openHouse, houseSet, track, nudge } from './house.js';
 import { buildShow, ROOMS, SCREEN } from './show.js';
 import { buildGlow } from './glow.js';
 import { FLOOR } from './figures.js';
+import { buildRaver, tick } from './raver.js';
+import { DANCES, STEPS } from './dances.js';
+import { SLOTS, READY, outfit, wear, fold, unfold, surprise } from './wardrobe.js';
+import { buildMirror } from './mirror.js';
 import { canHear, listenIn, watch, SmoothClock, pack, unpack, follow } from './hear.js';
 
 const $ = id => document.getElementById(id);
@@ -358,17 +362,68 @@ $('mute').onclick = () => setVolume(volume || 0.5, !muted);
 const cheer = () => { cheeringUntil = performance.now() + 2600; };
 $('cheer').onclick = cheer;
 setVolume(volume);
-function openPanel(open = $('panel').hidden) { const had = $('panel').contains(document.activeElement); $('panel').hidden = !open; $('open-panel').ariaExpanded = String(open); if (open) $('link').focus({ preventScroll: true }); else if (had) $('open-panel').focus(); }
+function openPanel(open = $('panel').hidden) { if (open) { openWardrobe(false); openMoves(false); } const had = $('panel').contains(document.activeElement); $('panel').hidden = !open; $('open-panel').ariaExpanded = String(open); if (open) $('link').focus({ preventScroll: true }); else if (had) $('open-panel').focus(); }
 $('open-panel').onclick = () => openPanel();
 $('close-panel').onclick = () => openPanel(false);
 $('panel').addEventListener('keydown', e => { if (e.key === 'Escape') openPanel(false); });
+
+// ---------- outfits and dancing ----------
+const LOOK = 'omnia:rave:look';
+let look = memory.get(LOOK) ? unfold(memory.get(LOOK), omnia.me.color) : outfit({}, omnia.me.color), packed = fold(look), dance = null, lastDance = 'shuffle';
+/** Where you see from. behind: following yourself. out, round: how far along the camera is towards that, and towards your front. */
+const view = { behind: false, lent: false, out: 0, round: 0, spin: 0, away: 0 };
+function putOn(next) {
+  look = next; packed = fold(look); memory.set(LOOK, packed); mine?.dress(look);
+  for (const k of ['a', 'b', 'c']) $('dye-' + k).value = look[k];
+  markRack();
+}
+omnia.on('me', () => { if (!memory.get(LOOK)) { look = outfit({}, omnia.me.color); packed = fold(look); mine?.dress(look); } });
+const RACKS = { ready: ['Outfits', [0, 0, 0.45]], suit: ['Costumes', [0, 0, 0.45]], pattern: ['Patterns', [0.95, 2, 0.4]], hat: ['Hats', [1.65, 1.9, 0.4]], face: ['Faces', [1.2, 1.15, 0.25]], back: ['Backs', [1.3, 3.2, Math.PI + 0.4]], hands: ['Hands', [1.05, 2.3, 0.3]], feet: ['Feet', [0.42, 1.4, 0.45]] };
+let rack = 'ready', mirror = null;
+for (const [id, [name]] of Object.entries(RACKS)) $('racks').append(make('button', { type: 'button', onclick: () => fillRack(id) }, name));
+function fillRack(id = rack) {
+  rack = id; [...$('racks').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(RACKS)[i] === id); });
+  const tile = (name, key, shown, wearIt, data = {}) => { const img = make('img', { alt: '' }), b = make('button', { type: 'button', onclick: wearIt }, img, name); Object.assign(b.dataset, data); tiles.append(b); jobs.push([img, key, shown]); };
+  const tiles = make('div', { className: 'rack' }), jobs = [], mineToo = omnia.me.color;
+  if (id === 'ready') READY.forEach((r, i) => tile(r.name, `ready ${i} ${mineToo}`, outfit(r, mineToo), () => putOn(outfit(r, mineToo))));
+  else for (const [k, { name }] of Object.entries(SLOTS[id])) tile(name, `${id} ${k} ${k === 'none' ? mineToo : ''}`, id === 'suit' ? wear({}, k, mineToo) : outfit({ [id]: k, a: id === 'pattern' ? '#4a2fb8' : '#77708a', b: '#ff4fa0', c: '#29f0ff' }), () => putOn(id === 'suit' ? wear(look, k, mineToo) : outfit({ ...look, [id]: k })), { slot: id, id: k });
+  $('rack').replaceChildren(tiles); $('rack').scrollTop = 0; markRack();
+  for (const [img, key, shown] of jobs) mirror?.picture(img, key, shown, RACKS[id][1]);
+}
+const markRack = () => { for (const b of $('rack').querySelectorAll('[data-id]')) b.ariaPressed = String(look[b.dataset.slot] === b.dataset.id); };
+function openWardrobe(open = $('wardrobe').hidden) {
+  if (open === !$('wardrobe').hidden) return;
+  const had = $('wardrobe').contains(document.activeElement);
+  if (open) { openPanel(false); openMoves(false); view.spin = -0.35; keys.clear(); $('toast').classList.remove('on'); }
+  $('wardrobe').hidden = !open; $('open-wardrobe').ariaExpanded = String(open);
+  if (open) { if (renderer) mirror ??= buildMirror(renderer); for (const k of ['a', 'b', 'c']) $('dye-' + k).value = look[k]; fillRack(); $('racks').children[0].focus({ preventScroll: true }); } else if (had) $('open-wardrobe').focus();
+}
+$('open-wardrobe').onclick = () => openWardrobe(); $('close-wardrobe').onclick = () => openWardrobe(false);
+$('wardrobe').addEventListener('keydown', e => { if (e.key === 'Escape') openWardrobe(false); });
+for (const k of ['a', 'b', 'c']) $('dye-' + k).oninput = e => putOn(outfit({ ...look, [k]: e.target.value }));
+$('surprise').onclick = () => putOn(surprise());
+
+/** Start a dance, or null to stop. Dancing steps the camera back so you can see it, and stopping gives your own eyes back. */
+function dancing(id) {
+  dance = id; if (id) lastDance = id;
+  if (id && !view.behind) { view.behind = view.lent = true; } else if (!id && view.lent) view.behind = view.lent = false;
+  drawMoves();
+}
+function seeMe(on = !view.behind) { view.behind = on; view.lent = false; drawMoves(); }
+STEPS.forEach((id, i) => $('steps').append(make('button', { type: 'button', onclick: () => dancing(dance === id ? null : id) }, DANCES[id].name, ...(i < 10 ? [make('kbd', { textContent: (i + 1) % 10 })] : []))));
+function drawMoves() { [...$('steps').children].forEach((b, i) => { b.ariaPressed = String(STEPS[i] === dance); }); $('see-me').ariaPressed = String(view.behind); $('stop-dance').disabled = !dance; }
+const upFront = () => !$('wardrobe').hidden || !$('moves').hidden; // choosing something, so the camera is on you
+$('moves').addEventListener('keydown', e => { if (e.key === 'Escape') openMoves(false); });
+function openMoves(open = $('moves').hidden) { if (open === !$('moves').hidden) return; if (open) { openPanel(false); openWardrobe(false); view.spin = 0.25; } else if ($('moves').contains(document.activeElement)) $('open-moves').focus(); $('moves').hidden = !open; $('open-moves').ariaExpanded = String(open); }
+$('open-moves').onclick = () => openMoves(); $('close-moves').onclick = () => openMoves(false); $('see-me').onclick = () => seeMe(); $('stop-dance').onclick = () => dancing(null);
+drawMoves();
 
 const dock = mountDock(omnia, { corner: 'top-left' });
 dock.element.style.transition = 'opacity .35s';
 let stirred = performance.now();
 for (const type of ['pointermove', 'pointerdown', 'keydown']) addEventListener(type, () => { stirred = performance.now(); }, { capture: true, passive: true });
 function rest(now) {
-  const busy = !$('panel').hidden || line.myTurn || dock.element.shadowRoot.activeElement || $('bar').contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+  const busy = !$('panel').hidden || !$('wardrobe').hidden || !$('moves').hidden || line.myTurn || dock.element.shadowRoot.activeElement || $('bar').contains(document.activeElement) && document.activeElement.matches(':focus-visible');
   const idle = inside && !busy && now - stirred > 4000;
   if (idle === document.body.classList.contains('idle')) return;
   document.body.classList.toggle('idle', idle); dock.element.style.opacity = idle ? 0 : '';
@@ -380,7 +435,8 @@ let renderer = null, show = null, glow = null;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' }); } catch { /* no 3D */ }
 const rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.08, 200);
 rig.add(camera);
-let doors = [], hole = null;
+const lamp = new THREE.PointLight('#fff4ea', 0, 9, 1.2); lamp.position.set(-0.8, 1.2, 0); camera.add(lamp); // on you, while you choose an outfit
+let doors = [], hole = null, mine = null;
 if (renderer) {
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(0, 1);
   show = buildShow(renderer); glow = buildGlow(renderer); show.scene.add(rig);
@@ -389,6 +445,7 @@ if (renderer) {
   const ways = [omnia.lobby, omnia.from].filter((w, i, all) => w && w.id !== omnia.world.id && all.findIndex(o => o?.id === w.id) === i).map(w => ({ color: '#ffc83d', ...w, author: w.author || (w.lobby ? 'everyone' : 'a friend') }));
   const holder = new THREE.Group(); show.scene.add(holder);
   doors = ways.map((w, i) => { const x = (i - (ways.length - 1) / 2) * 6.5; return { ...buildDoor(holder, { x, z: 25, facing: Math.PI }, w), x, world: w }; });
+  mine = buildRaver(show.scene, $('tags')); mine.dress(look); mine.group.scale.setScalar(0.9); mine.show(false);
   document.fonts.load('900 40px Overpass').then(() => doors.forEach(d => d.redraw()), () => {});
 }
 
@@ -397,13 +454,14 @@ function see(p) {
   const s = p.state || {};
   if (!show || ![s.x, s.y, s.z].every(Number.isFinite)) return;
   let o = others.get(p.id);
-  const at = { x: clamp(s.x, -26, 26), y: clamp(s.y, 0, 3), z: clamp(s.z, -26, 26), turn: Number.isFinite(s.r) ? s.r : 0, move: MOVES[s.m] || '' };
-  if (!o) { o = { avatar: buildAvatar(show.scene, $('tags')), ...at, speed: 0 }; o.avatar.group.scale.setScalar(0.9); others.set(p.id, o); }
+  const at = { x: clamp(s.x, -26, 26), y: clamp(s.y, 0, 3), z: clamp(s.z, -26, 26), turn: Number.isFinite(s.r) ? s.r : 0, move: MOVES[s.m] || '', dance: STEPS[s.d - 1] || null };
+  if (!o) { o = { avatar: buildRaver(show.scene, $('tags')), ...at, speed: 0 }; o.avatar.group.scale.setScalar(0.9); others.set(p.id, o); }
   o.to = at;
-  if (o.dressed !== p.name + p.color) { o.avatar.dress(p); o.dressed = p.name + p.color; }
+  const wearing = [p.name, p.color, s.l].join();
+  if (o.dressed !== wearing) { o.avatar.call(p.name); o.avatar.dress(typeof s.l === 'string' ? unfold(s.l, p.color) : outfit({}, p.color)); o.dressed = wearing; }
 }
 function forget(id) { others.get(id)?.avatar.remove(); others.delete(id); }
-omnia.on('chat', m => others.get(m.id)?.avatar.speak(m.text));
+omnia.on('chat', m => (m.self ? mine : others.get(m.id)?.avatar)?.speak(m.text));
 for (const p of omnia.here.values()) see(p);
 
 // ---------- moving about ----------
@@ -418,7 +476,11 @@ addEventListener('keydown', e => {
     if (e.code === 'Space') cheer();
     if (e.code === 'KeyM') $('mute').click();
     if (e.code === 'KeyQ') { e.preventDefault(); openPanel(); return; }
-    const n = /^Digit([1-5])$/.exec(e.code); if (n) press(FX[n[1] - 1][0]);
+    if (e.code === 'KeyO') { e.preventDefault(); openWardrobe(); return; }
+    if (e.code === 'KeyF') dancing(dance ? null : lastDance);
+    if (e.code === 'KeyV') seeMe();
+    const n = /^Digit(\d)$/.exec(e.code)?.[1]; // the DJ's number keys are the fire, everyone else's are dances
+    if (n && line.myTurn) { if (FX[n - 1]) press(FX[n - 1][0]); } else if (n) { const id = STEPS[(+n + 9) % 10]; dancing(dance === id ? null : id); }
   }
   keys.add(e.code);
 });
@@ -433,7 +495,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerId === stick.id) { const dx = (e.clientX - stick.x) / 55, dy = (e.clientY - stick.y) / 55, k = Math.max(1, Math.hypot(dx, dy)); stick.dx = dx / k; stick.dy = dy / k; }
-  else if (e.pointerId === drag.id) { const speed = 0.0042 * (camera.fov / 65); me.yaw += (e.clientX - drag.x) * speed; me.pitch = clamp(me.pitch + (e.clientY - drag.y) * speed, -1.2, 1.5); drag.x = e.clientX; drag.y = e.clientY; }
+  else if (e.pointerId === drag.id) { const speed = 0.0042 * (camera.fov / 65), dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!upFront()) { me.yaw -= dx * speed; me.pitch = clamp(me.pitch - dy * speed, -1.2, 1.5); } else view.spin -= dx * 0.012; drag.x = e.clientX; drag.y = e.clientY; }
 });
 const release = e => { if (e.pointerId === stick.id) Object.assign(stick, { id: null, dx: 0, dy: 0 }); if (e.pointerId === drag.id) drag.id = null; };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
@@ -459,7 +521,22 @@ let sized = '', ratio = Math.min(devicePixelRatio, 1.5), slow = 0, quick = 0;
 function fit() {
   const key = [innerWidth, innerHeight, ratio].join();
   if (key !== sized) { sized = key; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); glow.resize(canvas.width, canvas.height); show.u.tall.value = canvas.height; }
-  camera.aspect = innerWidth / Math.max(1, innerHeight); camera.fov = innerWidth < innerHeight ? Math.min(100, zoom * 1.2) : zoom; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / Math.max(1, innerHeight); camera.fov = lens; camera.updateProjectionMatrix();
+}
+/** Your own eyes, or following behind yourself, or round the front while you choose an outfit. */
+let lens = 72;
+function look3(dt, bob) {
+  const front = upFront(), tall = mine.tall * 0.9, narrow = innerWidth <= 760, booth = line.myTurn ? 1 : 0, k = 1 - Math.exp(-dt * 7);
+  view.out += ((front || view.behind ? 1 : 0) - view.out) * k; view.round += ((front ? 1 : 0) - view.round) * k;
+  const { out, round } = view, turn = me.yaw + round * (Math.PI + view.spin);
+  let away = out * (3.5 + (tall - 1.5) * 1.3 + round * (narrow ? 4.4 : 1.2)); // step in closer rather than back into a wall or a statue
+  for (; away > 0.3; away -= 0.15) { const x = me.x + Math.sin(turn) * away, z = me.z + Math.cos(turn) * away; if (Math.hypot(x, z) < 26.4 && (line.myTurn || !show.clear.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr * 0.75))) break; }
+  view.away = away; lamp.intensity = round * (8 + 18 * show.u.black.value);
+  lens = (innerWidth < innerHeight ? Math.min(100, zoom * 1.2) : zoom) * (1 - round) + 45 * round;
+  const height = (1.78 + bob) * (1 - out) + out * ((tall + 1.05) * (1 - round) + (tall * 0.62 + booth * 1.9) * round), px = Math.tan(lens * Math.PI / 360) / (innerHeight / 2);
+  const side = round * Math.atan((narrow ? 0 : 196) * px), down = round * Math.atan((narrow ? innerHeight * 0.27 : 20) * px) + out * (1 - round) * (0.3 + booth * 0.24) + round * booth * Math.atan(1.9 / Math.max(1, away)); // the panel covers part of the view, so aim beside it, and look down over the decks
+  rig.position.set(me.x + Math.sin(turn) * away, me.y + height, me.z + Math.cos(turn) * away); camera.position.set(0, 0, 0);
+  camera.rotation.set(me.pitch * (1 - round) - down, turn - side, 0, 'YXZ');
 }
 /** Drops the resolution a little when the graphics card can't keep up, and brings it back when it can. */
 function pace(dt) {
@@ -473,7 +550,7 @@ function alignStage() {
   $('flat').style.perspective = reachPx + 'px'; $('flat').style.perspectiveOrigin = '50% 50%';
   stage.style.transform = `translate(${x}px, ${innerHeight / 2}px) translateZ(${reachPx}px) ${flip([...camera.matrixWorldInverse.elements], i => i % 4 === 1)} translate3d(${SCREEN.x}px, ${SCREEN.y}px, ${SCREEN.z}px) scale3d(${s}, ${-s}, ${s}) translate(-50%, -50%)`;
 }
-let last = performance.now(), toldHeard = 0, told = '', dim = 1, soft = false;
+let last = performance.now(), toldHeard = 0, told = '', dim = 1, soft = false, pacing = 0;
 const quiet = { time: 0, dt: 0, beat: 0, frac: 0, n: 0, hit: false, kick: 0, low: 0, mid: 0, high: 0, energy: 0.35, build: 0, drop: 0, brk: 0.6, section: 'break', into: 0, left: 99, sinceDrop: 99, black: 0, playing: true, changed: false, bpm: 90 };
 function frame(now) {
   const real = (now - last) / 1000, dt = clamp(real, 0, 0.05), time = now / 1000;
@@ -487,7 +564,8 @@ function frame(now) {
 
   const held = (...codes) => codes.some(c => keys.has(c));
   let moving = false;
-  if (inside && !leaving) {
+  if (!$('moves').hidden && (stick.id !== null || held('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'))) openMoves(false); // off you go
+  if (inside && !leaving && !upFront()) {
     const f = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') - stick.dy, r = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + stick.dx, size = Math.hypot(f, r);
     if (size > 0.1) { moving = true; const speed = (held('ShiftLeft', 'ShiftRight') ? 8 : 4.6) * dt / Math.max(1, size), s = Math.sin(me.yaw), c = Math.cos(me.yaw); walk((-s * f + c * r) * speed, (-c * f - s * r) * speed); }
   }
@@ -501,7 +579,7 @@ function frame(now) {
   else { const was = quiet.n; Object.assign(quiet, { time, dt, beat: time * 1.5 }); quiet.n = Math.floor(quiet.beat); quiet.frac = quiet.beat - quiet.n; quiet.hit = was !== quiet.n; quiet.kick = Math.exp(-quiet.frac * 4) * 0.4; s = quiet; }
 
   const bob = inside && !moving && s.playing ? Math.abs(Math.sin(Math.PI * s.beat)) * 0.045 * s.energy * (line.myTurn ? 0.4 : 1) : 0;
-  if (inside) { rig.position.set(me.x, me.y, me.z); camera.position.set(0, 1.78 + bob, 0); camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ'); }
+  if (inside) look3(dt, bob);
   else { const a = time * 0.06; rig.position.set(Math.sin(a) * 15, 4.2, Math.cos(a) * 15); camera.position.set(0, 0, 0); camera.rotation.set(0.22, a, 0, 'YXZ'); }
 
   if (hearing() && now - toldHeard > 95) { toldHeard = now; omnia.send(pack(line.set.id, mediaNow, s)); }
@@ -510,8 +588,9 @@ function frame(now) {
   show.screen(line.set && reel.position >= 0 ? picture : null);
   hole.visible = web; stage.classList.toggle('shown', web);
   const cheering = [...omnia.here.values()].filter(p => p.state?.m === 1).length + (now < cheeringUntil ? 1 : 0);
+  mirror?.work(); tick(s, { rim: show.u.colA.value, env: show.shine, soft });
   if (show.dj) show.dj.position.set(0, line.set && djHere() ? -4 : FLOOR, 0.1);
-  show.update(s, me, { cleared: web || show.hasPicture, cheer: clamp(cheering / Math.max(1, (omnia.here.size + 1) * 0.5), 0, 1), soft, dim });
+  show.update(s, me, { cleared: web || show.hasPicture, cheer: clamp(cheering / Math.max(1, (omnia.here.size + 1) * 0.5), 0, 1), soft, dim, space: 1.7 + view.out * 1.1 + view.round * Math.max(0, view.away - 1.4) }); // the crowd makes a circle round you, wide enough for the camera
   for (const d of doors) d.uniforms.time.value = time;
 
   show.scene.updateMatrixWorld();
@@ -525,13 +604,15 @@ function frame(now) {
     const turn = o.to.turn - o.turn; o.turn += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
     if (dt > 0) o.speed += ((far ? 0 : Math.hypot(o.x - x, o.z - z) / dt) - o.speed) * 0.25;
     o.avatar.group.position.set(o.x, o.y, o.z); o.avatar.group.rotation.y = o.turn;
-    o.avatar.animate(dt, s.playing ? s.beat * Math.PI / 7 : time, o.speed, false, o.to.move); // the dance step lands on the beat
+    o.avatar.animate(dt, s, { speed: o.speed, dance: o.to.dance || (o.to.move === 'dance' ? 'groove' : null), wave: o.to.move === 'wave' });
     o.avatar.placeTag(camera, innerWidth, innerHeight);
   }
+  const seen = inside && view.out > 0.3, grooving = s.playing && s.energy > 0.3; mine.show(seen);
+  if (seen) { pacing += ((moving ? (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8 : 4.6) : 0) - pacing) * 0.25; mine.group.position.set(me.x, me.y, me.z); mine.group.rotation.y = me.yaw + Math.PI; mine.animate(dt, s, { speed: pacing, dance: dance || (grooving ? 'groove' : null), wave: now < cheeringUntil }); mine.placeTag(camera, innerWidth, innerHeight); }
   glow.u.exposure.value = 1; glow.render(show.scene, camera, time);
 
   if (inside) {
-    const round = n => Math.round(n * 100) / 100, state = { x: round(me.x), y: round(me.y), z: round(me.z), r: round(me.yaw + Math.PI), m: now < cheeringUntil ? 1 : s.playing && s.energy > 0.3 ? 2 : 0, c: visit, k: voted };
+    const round = n => Math.round(n * 100) / 100, state = { x: round(me.x), y: round(me.y), z: round(me.z), r: round(me.yaw + Math.PI), m: now < cheeringUntil ? 1 : grooving ? 2 : 0, c: visit, k: voted, l: packed, d: STEPS.indexOf(dance) + 1 };
     const text = JSON.stringify(state);
     if (text !== told) { told = text; omnia.set(state); }
   }
@@ -550,6 +631,7 @@ function enter() { // the browser only allows sound after a click
   audio = new AudioContext(); audio.resume();
   ears = new Ears(audio); out = audio.createGain(); out.gain.value = loud(); ears.input.connect(out).connect(audio.destination);
   inside = true; load(); drawLine(); drawBar();
+  if (!memory.get(LOOK)) toast(matchMedia('(pointer: coarse)').matches ? 'Tap Outfit to dress up' : 'Press O to dress up, F to dance', 7000);
 }
 hello.addEventListener('close', enter);
 drawLine();
@@ -558,4 +640,4 @@ hello.showModal();
 track(setNow().kind === 'house' ? setNow().src : 'foundry'); // start mixing while they read the door
 
 // Handy while working on it: http://localhost:4940/rave/ then `dome` in the console.
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.dome = { omnia, streams, get problem() { return problem; }, get tap() { return tap; }, get heard() { return heard; }, get mediaNow() { return mediaNow; }, pictures, jump(id, part, beats = 0) { let t = 0; for (const k of Object.keys(TRACKS)) { if (k === id) break; t += cueSheet(k).length; } const c = cueSheet(id), total = Object.keys(TRACKS).reduce((n, k) => n + cueSheet(k).length, 0); nudge.ms = 0; nudge.ms = (t + (c.sections[part].from + beats) * 60 / c.bpm) * 1000 - Date.now() % (total * 1000); }, show, line, me, get ears() { return ears; }, get player() { return player; }, get cue() { return cue; }, houseSet, get ratio() { return ratio; }, get audio() { return audio; } };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.dome = { others, view, putOn, dancing, get look() { return look; }, omnia, streams, get problem() { return problem; }, get tap() { return tap; }, get heard() { return heard; }, get mediaNow() { return mediaNow; }, pictures, jump(id, part, beats = 0) { let t = 0; for (const k of Object.keys(TRACKS)) { if (k === id) break; t += cueSheet(k).length; } const c = cueSheet(id), total = Object.keys(TRACKS).reduce((n, k) => n + cueSheet(k).length, 0); nudge.ms = 0; nudge.ms = (t + (c.sections[part].from + beats) * 60 / c.bpm) * 1000 - Date.now() % (total * 1000); }, show, line, me, get ears() { return ears; }, get player() { return player; }, get cue() { return cue; }, houseSet, get ratio() { return ratio; }, get audio() { return audio; } };
