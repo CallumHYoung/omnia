@@ -26,6 +26,7 @@ other locally. `npm test` checks the kit and every file in `worlds/`.
 | `worlds/*.json` | One file per world. One file each means pull requests never clash. |
 | `join.html`, `join.js` | The guide and the form that writes that file |
 | `cinema/` | The Picture House: a cinema where everyone sees the same moment |
+| `rave/` | The Dome: a rave inside a sphere, with a DJ line |
 | `starter/` | A small world to copy. Live as Starter Meadow, and published as the template repo. |
 | `tools/` | Checks and builds `worlds.json`, and the local server |
 | `omnia.config.json` | Name, public address and repos |
@@ -47,6 +48,35 @@ Files and shared tabs are streamed from the person sharing, one copy for each vi
 speed. They leave the queue when that person does. `cinema/reel.js` keeps everyone in step and is covered by `npm test`.
 
 The short films in the queue are by the Blender Foundation, CC BY 3.0, played from Wikimedia Commons.
+
+## The Dome
+
+A rave where the whole ceiling is the screen. People line up to DJ. Each DJ plays one video in the room they pick (The Foundry,
+Night Carnival or The Deep), then the booth goes to whoever is next. With nobody in line, the house DJ plays three tracks that
+the browser makes itself, so there are no music files.
+
+| What the DJ plays | Picture | Lights, lasers and fire |
+| --- | --- | --- |
+| House track | The room's own | Follow the music exactly |
+| Link to a video file | Wrapped around the dome, if the site allows it | Follow the sound, if the site allows it |
+| File or shared tab | Wrapped around the dome | Follow the sound |
+| YouTube link | Wrapped around the dome | Follow the sound |
+
+YouTube needs one yes. No page may read a YouTube player, so the DJ's browser asks to share the Dome's own tab with itself, and
+the lights listen to that. Everyone else is sent the beat and the picture, so only the DJ is asked. Listening works in Chrome and
+Edge on a computer. If the DJ can't or says no, anyone there who can may press "Let the lights hear it". With nobody listening,
+the video plays on a flat screen and the DJ taps the beat.
+
+| File | What it holds |
+| --- | --- |
+| `rave/line.js` | Whose turn it is, on top of `cinema/reel.js`. Covered by `npm test`. |
+| `rave/ears.js` | Finds the beat, the build and the drop in whatever is playing. Covered by `npm test`. |
+| `rave/hear.js` | Listening in on YouTube, and keeping everyone's lights together |
+| `rave/show.js`, `rave/rig.js` | Decides when to fire lasers, flames and confetti, and draws them |
+| `rave/venues/*.js` | One file per room |
+| `rave/music.js` | The house tracks |
+
+There are bright, fast lights. "Softer flashes" on the way in calms them.
 
 ## Looking after it
 

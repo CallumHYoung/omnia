@@ -25,7 +25,8 @@ export function youtubeId(link) {
 }
 
 // Items come from other people's browsers, so only keep what we understand.
-function cleanItem(raw) {
+// `extras` lets another room (the rave) carry more facts on each item, or refuse it by returning null.
+function cleanItem(raw, extras) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id, 40), v = version(raw.v), by = text(raw.by, 40);
   if (!id || v === null || !by) return null;
@@ -44,14 +45,16 @@ function cleanItem(raw) {
   } else if (raw.kind === 'file' || raw.kind === 'tab') {
     item.owner = text(raw.owner, 40);
     if (!item.owner) return null;
-  } else return null;
-  return item;
+  } else if (!extras) return null;
+  if (!extras) return item;
+  const more = extras(raw, item);
+  return more && Object.assign(item, more);
 }
 
 export class Reel {
   /** send(message, toId?) delivers to the room. `me` is a random id for this visit, `name()` is who to credit. */
-  constructor({ me, name = () => '', send = () => {}, now = () => performance.now() }) {
-    Object.assign(this, { me, name, send, now });
+  constructor({ me, name = () => '', send = () => {}, now = () => performance.now(), extras = null }) {
+    Object.assign(this, { me, name, send, now, extras });
     this.items = new Map();
     this.play = { v: 0, by: '', id: null, on: false, pos: 0, at: now(), who: '', act: '' };
     this.listeners = new Set();
@@ -76,13 +79,13 @@ export class Reel {
   }
 
   // ---------- changing ----------
-  add({ kind, src = '', title, length = null, flat = false, id = this.newId() }) {
+  add({ kind, src = '', title, length = null, flat = false, id = this.newId(), ...rest }) {
     const last = this.queue.at(-1);
     const item = cleanItem({
-      id, kind, src, title, length, flat, v: 1, by: this.me, who: this.name(),
+      ...rest, id, kind, src, title, length, flat, v: 1, by: this.me, who: this.name(),
       owner: kind === 'file' || kind === 'tab' ? this.me : null,
       order: Math.max(last ? last.order + 1 : 0, 0),
-    });
+    }, this.extras);
     if (!item || [...this.items.values()].filter(i => !i.gone).length >= MAX_ITEMS) return null;
     this.items.set(id, item);
     this.send({ t: 'item', item });
@@ -95,12 +98,14 @@ export class Reel {
   #edit(id, patch) {
     const old = this.items.get(id);
     if (!old || old.gone) return false;
-    const item = cleanItem({ ...old, ...patch, v: old.v + 1, by: this.me });
+    const item = cleanItem({ ...old, ...patch, v: old.v + 1, by: this.me }, this.extras);
     if (!item) return false;
     this.items.set(id, item);
     this.send({ t: 'item', item });
     return true;
   }
+  /** Swap what an item is without losing its place. */
+  change(id, patch) { if (this.#edit(id, patch)) this.#changed({}); }
   setLength(id, length) { if (this.#edit(id, { length })) this.#changed({}); }
   playNext(id) {
     const first = this.queue[0];
@@ -165,7 +170,7 @@ export class Reel {
   }
   #newer(a, b) { return a.v > b.v || (a.v === b.v && a.by > b.by); }
   #takeItem(raw, tell) {
-    const item = cleanItem(raw);
+    const item = cleanItem(raw, this.extras);
     if (!item) return;
     const old = this.items.get(item.id);
     if (old && !this.#newer(item, old)) return;

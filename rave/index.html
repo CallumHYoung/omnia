@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>The Dome</title>
+<meta name="description" content="A rave inside a sphere. Step up to DJ, play one video, pick the room, then pass the booth on.">
+<meta name="theme-color" content="#0b090e">
+<link rel="icon" href="../icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Overpass:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="rave.css">
+</head>
+<body class="rave">
+<div id="flat"><div id="stage"></div></div>
+<canvas id="view" aria-label="A dance floor inside a dome" tabindex="-1"></canvas>
+<div id="tags" aria-hidden="true"></div>
+
+<aside id="panel" class="panel" aria-label="DJ line" hidden>
+  <header><h2>DJ line</h2><button type="button" class="plain" id="close-panel">Close</button></header>
+  <div class="scroll">
+    <ol id="line"></ol>
+    <p id="nobody">Nobody is waiting. The house DJ plays until someone steps up.</p>
+    <form id="step">
+      <h3 id="step-title">Take a turn</h3>
+      <p class="how">You play one video, in the room you choose. Then it's the next person's turn.</p>
+      <label for="link">Your video</label>
+      <div class="row">
+        <input id="link" type="text" inputmode="url" placeholder="YouTube or video link" autocomplete="off" spellcheck="false" aria-describedby="note">
+        <button type="button" class="button quiet" id="use-link">Use</button>
+      </div>
+      <div class="picks">
+        <button type="button" id="pick-file">A file</button>
+        <button type="button" id="share-tab">Share a tab</button>
+        <span id="tracks"></span>
+      </div>
+      <p id="note" role="status"></p>
+      <fieldset><legend>Your room</legend><div id="rooms"></div></fieldset>
+      <button class="button wide" id="join-line" disabled>Join the line</button>
+      <button type="button" class="plain" id="leave-line" hidden>Leave the line</button>
+    </form>
+  </div>
+  <input type="file" id="file" accept="video/*,audio/*,.mkv" hidden>
+</aside>
+
+<p id="toast" role="status"></p>
+<div class="decks" id="decks" hidden aria-label="Your decks">
+  <p id="decks-note"></p>
+  <div id="fx"></div>
+  <div class="cues">
+    <button type="button" id="tap">Tap the beat</button>
+    <button type="button" data-cue="break">Calm</button><button type="button" data-cue="build">Build</button><button type="button" data-cue="drop" class="drop">DROP</button>
+    <span class="gap"></span>
+    <label>Room <select id="live-room"></select></label>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="pass">Pass the booth</button>
+  </div>
+</div>
+<div class="bar" id="bar">
+  <div class="on-now"><b id="who-now">House DJ</b><span id="now"></span><i id="along"></i></div>
+  <span id="clock"></span>
+  <button type="button" id="hear" class="strong" hidden>Let the lights hear it</button>
+  <button type="button" id="vote" hidden>Vote to skip</button>
+  <button type="button" id="cheer">Cheer</button>
+  <button type="button" id="mute" aria-label="Mute, just for you" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path id="waves" d="M16 8a5.500 5.500 0 0 1 0 8M18.500 5a9.500 9.500 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume, just for you">
+  <button type="button" id="open-panel" class="strong" aria-expanded="false">DJ line <span id="count"></span></button>
+</div>
+
+<dialog id="hello">
+  <form method="dialog">
+    <h2>The Dome</h2>
+    <p id="programme">A dance floor with a DJ line. Play one video, pick the room, pass the booth on.</p>
+    <div id="who"><label for="name">Name</label>
+    <input id="name" type="text" maxlength="24" autocomplete="nickname"></div>
+    <label class="check"><input type="checkbox" id="soft"> <span>Softer flashes<small>There are bright, fast lights inside.</small></span></label>
+    <button class="button wide" value="in">Go in</button>
+    <p class="keys">WASD to walk, drag to look around, scroll to zoom, Space to cheer, Enter to chat, Q for the DJ line.</p>
+    <p class="keys touch">Drag on the left to walk, on the right to look.</p>
+  </form>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>
