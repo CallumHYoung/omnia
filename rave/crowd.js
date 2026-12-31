@@ -3,6 +3,9 @@
 import * as THREE from '../lobby/vendor/three.js';
 import { TAU, seeded } from './parts.js';
 
+/** How many real people the crowd makes way for. You're the first. */
+export const PEOPLE = 9;
+
 export function buildCrowd(scene, shared, clear, count = 620) {
   const pos = [], nor = [], part = [];
   const add = (g, x, y, z, kind) => {
@@ -26,16 +29,17 @@ export function buildCrowd(scene, shared, clear, count = 620) {
   }
   g.setAttribute('place', new THREE.InstancedBufferAttribute(new Float32Array(place), 4)); g.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(tint), 3)); g.setAttribute('dance', new THREE.InstancedBufferAttribute(new Float32Array(dance), 4));
   g.instanceCount = place.length / 4;
-  const u = { hands: { value: 0 }, lights: { value: 0 }, me: { value: new THREE.Vector3() }, space: { value: 1.7 }, rim: { value: new THREE.Color('#ffffff') } };
+  const u = { hands: { value: 0 }, lights: { value: 0 }, people: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4(99, 99, 0, 0)) }, lens: { value: new THREE.Vector2() }, rim: { value: new THREE.Color('#ffffff') } };
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, shared, u);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec4 place, dance; attribute vec3 tint; attribute float part; uniform float beat, energy, hands, lights; uniform vec3 me; uniform float space; varying vec3 vTint; varying float vLit;`)
+        attribute vec4 place, dance; attribute vec3 tint; attribute float part; uniform float beat, energy, hands, lights; uniform vec4 people[${PEOPLE}]; uniform vec2 lens; varying vec3 vTint; varying float vLit;`)
       .replace('#include <beginnormal_vertex>', 'float cy = cos(place.z + sin(beat * .39 + dance.x * 6.) * .3), sy = sin(place.z + sin(beat * .39 + dance.x * 6.) * .3); vec3 objectNormal = vec3(normal.x * cy + normal.z * sy, normal.y, normal.z * cy - normal.x * sy);')
       .replace('#include <begin_vertex>', `
+        float carry = 0.; for (int i = 0; i < ${PEOPLE}; i++) carry = max(carry, people[i].w * (1. - smoothstep(.8, 1.9, length(place.xy - people[i].xy)))); // under someone who's crowd surfing
         float b = beat - (dance.x - .5) * .16, jump = pow(abs(sin(3.14159 * b)), .75) * energy * (.12 + .42 * dance.y);
-        float up = smoothstep(dance.z - .12, dance.z + .12, hands), hold = step(.62, dance.w) * lights;
+        jump *= 1. - .8 * carry; float up = max(smoothstep(dance.z - .12, dance.z + .12, hands), carry), hold = step(.62, dance.w) * lights;
         vec3 transformed = position; vLit = 0.; vTint = tint;
         if (part < 1.5 && abs(part) > .5) {
           float right = step(0., part), lift = max(up, hold * right);
@@ -46,7 +50,10 @@ export function buildCrowd(scene, shared, clear, count = 620) {
         if (part > 2.5) { transformed.y -= jump * .3; vTint = tint * .5; }
         transformed.x += transformed.y * .13 * sin(3.14159 * b + dance.y * 2.) * energy; transformed.y += jump;
         transformed *= place.w; transformed = vec3(transformed.x * cy + transformed.z * sy, transformed.y, transformed.z * cy - transformed.x * sy);
-        vec2 stand = place.xy, away = stand - me.xz; float far = length(away); stand += away / max(far, .01) * max(0., space - far) * .95;
+        vec2 stand = place.xy;
+        for (int i = 0; i < ${PEOPLE}; i++) { vec2 away = stand - people[i].xy; float far = length(away); stand += away / max(far, .01) * max(0., people[i].z - far) * .95; }
+        vec2 line = lens - people[0].xy; float along = clamp(dot(stand - people[0].xy, line) / max(dot(line, line), .001), 0., 1.); // and out of your way when you look from further back
+        vec2 off = stand - people[0].xy - line * along; float gap = length(off); stand += off / max(gap, .01) * max(0., mix(1.5, .9, along) * step(.5, dot(line, line)) - gap);
         transformed.xz += stand;`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying float vLit; uniform vec3 rim; uniform float kick, black;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint * .34;')

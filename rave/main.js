@@ -15,6 +15,8 @@ import { buildGlow } from './glow.js';
 import { FLOOR } from './figures.js';
 import { buildRaver, tick } from './raver.js';
 import { DANCES, STEPS } from './dances.js';
+import { ACT } from './moves.js';
+import { whenUpdated } from './fresh.js';
 import { SLOTS, READY, outfit, wear, fold, unfold, surprise } from './wardrobe.js';
 import { buildMirror } from './mirror.js';
 import { canHear, listenIn, watch, SmoothClock, pack, unpack, follow } from './hear.js';
@@ -27,7 +29,7 @@ const memory = { get(k) { try { return localStorage.getItem(k); } catch { return
 
 const omnia = await join();
 const visit = Math.random().toString(36).slice(2, 14);
-const me = { x: 0, y: 0, z: 13.5, yaw: 0, pitch: 0.2 };
+const me = { x: 0, y: 0, z: 13.5, yaw: 0, pitch: 0.2, face: 0, vy: 0, act: null }; // yaw: where you look. face: where your body points.
 let inside = false, cheeringUntil = 0;
 let toastTimer;
 function toast(words, ms = 3600) { $('toast').textContent = words; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms); }
@@ -329,8 +331,8 @@ reel.onChange(why => {
   if (inside) {
     if (why.act === 'added' && !why.mine) toast(`${why.who || 'Someone'} joined the line`);
     if (['skipped', 'ended', 'left', 'started'].includes(why.act)) voted = null;
-    if (line.myTurn && !hadTurn) { hadTurn = true; Object.assign(me, { x: 0, z: 0.25, yaw: 0, pitch: 0.12 }); toast('The booth is yours', 5000); openPanel(false); }
-    else if (!line.myTurn && hadTurn) { hadTurn = false; Object.assign(me, { x: 0, z: 7.5, yaw: 0 }); toast(line.set ? `${line.set.who || 'Someone'} is up` : 'Nice set. The house DJ has it from here', 4500); }
+    if (line.myTurn && !hadTurn) { hadTurn = true; Object.assign(me, { x: 0, z: 0.25, yaw: 0, pitch: 0.12, face: 0, vy: 0, act: null }); toast('The booth is yours', 5000); openPanel(false); }
+    else if (!line.myTurn && hadTurn) { hadTurn = false; Object.assign(me, { x: 0, z: 7.5, yaw: 0, face: 0, act: null }); toast(line.set ? `${line.set.who || 'Someone'} is up` : 'Nice set. The house DJ has it from here', 4500); }
     else if (line.set && ['started', 'ended', 'skipped', 'left'].includes(why.act) && !line.myTurn) toast(`${line.set.who || 'Someone'} is up, in ${ROOMS[line.set.room].name}`, 4500);
   }
   load(); doneListening(); drawLine(); drawBar();
@@ -359,8 +361,7 @@ $('hear').onclick = letLightsHear;
 $('pass').onclick = () => line.passOn();
 $('volume').oninput = e => setVolume(e.target.value / 100);
 $('mute').onclick = () => setVolume(volume || 0.5, !muted);
-const cheer = () => { cheeringUntil = performance.now() + 2600; };
-$('cheer').onclick = cheer;
+$('cheer').onclick = () => act('cheer');
 setVolume(volume);
 function openPanel(open = $('panel').hidden) { if (open) { openWardrobe(false); openMoves(false); } const had = $('panel').contains(document.activeElement); $('panel').hidden = !open; $('open-panel').ariaExpanded = String(open); if (open) $('link').focus({ preventScroll: true }); else if (had) $('open-panel').focus(); }
 $('open-panel').onclick = () => openPanel();
@@ -370,8 +371,10 @@ $('panel').addEventListener('keydown', e => { if (e.key === 'Escape') openPanel(
 // ---------- outfits and dancing ----------
 const LOOK = 'omnia:rave:look';
 let look = memory.get(LOOK) ? unfold(memory.get(LOOK), omnia.me.color) : outfit({}, omnia.me.color), packed = fold(look), dance = null, lastDance = 'shuffle';
-/** Where you see from. behind: following yourself. out, round: how far along the camera is towards that, and towards your front. */
-const view = { behind: false, lent: false, out: 0, round: 0, spin: 0, away: 0 };
+/** Where you see from. pull: how far you've scrolled out. Below zero your own eyes zoom in, past a half you follow yourself. out, round: how far along the
+    camera is towards that, and towards your front. lent: only while you dance. */
+const view = { pull: 0, usual: 3, lent: false, out: 0, round: 0, spin: 0, away: 0, y: 0, get behind() { return this.pull >= 0.5; } };
+const third = on => { if (on !== view.behind) { if (!on) view.usual = Math.max(3, view.pull); view.pull = on ? view.usual : 0; } };
 function putOn(next) {
   look = next; packed = fold(look); memory.set(LOOK, packed); mine?.dress(look);
   for (const k of ['a', 'b', 'c']) $('dye-' + k).value = look[k];
@@ -406,12 +409,40 @@ $('surprise').onclick = () => putOn(surprise());
 /** Start a dance, or null to stop. Dancing steps the camera back so you can see it, and stopping gives your own eyes back. */
 function dancing(id) {
   dance = id; if (id) lastDance = id;
-  if (id && !view.behind) { view.behind = view.lent = true; } else if (!id && view.lent) view.behind = view.lent = false;
+  if (id && !view.behind) { third(true); view.lent = true; } else if (!id && view.lent) { third(false); view.lent = false; }
+  if (id && ['sit', 'crouch'].includes(me.act)) me.act = null;
   drawMoves();
 }
-function seeMe(on = !view.behind) { view.behind = on; view.lent = false; drawMoves(); }
+function seeMe(on = !view.behind) { third(on); view.lent = false; drawMoves(); }
+
+// Jumping and the rest. me.act is what your whole body is doing. until: when a short one is over.
+const CAN = { jump: ['Jump', 'Space'], crouch: ['Crouch', 'C'], sit: ['Sit', 'X'], surf: ['Crowd surf', 'R'], wave: ['Wave', 'E'], cheer: ['Cheer', 'G'] };
+let until = 0, spins = 0;
+const floorHere = () => (line.myTurn ? FLOOR : 0), grounded = () => me.act !== 'surf' && me.y <= floorHere() + 0.01;
+function act(id) {
+  if (!inside) return;
+  const now = performance.now();
+  if (id === 'cheer') cheeringUntil = now + 2600;
+  else if (id === 'wave') { if (!me.act || me.act === 'wave') { me.act = 'wave'; until = now + 2200; } }
+  else if (id === 'jump') {
+    if (grounded()) { me.vy = 7.4; me.y += 0.02; me.act = 'jump'; spins = 0; }
+    else if (me.act === 'surf') { me.vy = 6; me.act = 'jump'; spins = 0; }
+    else if (spins < 1) { spins++; me.vy = 6.6; me.act = held('KeyS', 'ArrowDown') || stick.dy > 0.4 ? 'backflip' : 'flip'; } // again in the air
+  } else if (id === 'surf') {
+    if (me.act === 'surf') { me.act = 'jump'; me.vy = 3; spins = 0; }
+    else if (line.myTurn) toast("The crowd can't reach you up here");
+    else { me.act = 'surf'; me.vy = 0; if (dance) dancing(null); toast(coarse ? 'Tap Jump to get down' : 'Space to get down'); }
+  } else if (id === 'crouch' && grounded()) {
+    if (me.act === 'crouch') me.act = null;
+    else if (running && moving) { me.act = 'slide'; until = now + 850; } else { if (dance) dancing(null); me.act = 'crouch'; }
+  } else if (id === 'sit' && grounded()) { if (dance) dancing(null); me.act = me.act === 'sit' ? null : 'sit'; }
+  drawMoves();
+}
+const coarse = matchMedia('(pointer: coarse)').matches;
+for (const [id, [name, key]] of Object.entries(CAN)) $('acts').append(make('button', { type: 'button', onclick: () => act(id) }, name, make('kbd', { textContent: key })));
+$('jump').onclick = () => act('jump'); $('look').onclick = () => { if (view.behind && view.pull < 6) { view.pull = 7.5; view.lent = false; drawMoves(); } else { if (view.behind) view.usual = 3; seeMe(!view.behind); view.usual = 3; } };
 STEPS.forEach((id, i) => $('steps').append(make('button', { type: 'button', onclick: () => dancing(dance === id ? null : id) }, DANCES[id].name, ...(i < 10 ? [make('kbd', { textContent: (i + 1) % 10 })] : []))));
-function drawMoves() { [...$('steps').children].forEach((b, i) => { b.ariaPressed = String(STEPS[i] === dance); }); $('see-me').ariaPressed = String(view.behind); $('stop-dance').disabled = !dance; }
+function drawMoves() { [...$('steps').children].forEach((b, i) => { b.ariaPressed = String(STEPS[i] === dance); }); [...$('acts').children].forEach((b, i) => { b.ariaPressed = String(Object.keys(CAN)[i] === me.act); }); $('see-me').ariaPressed = String(view.behind); $('look').textContent = !view.behind ? 'Zoom out' : view.pull < 6 ? 'Further' : 'My eyes'; $('stop-dance').disabled = !dance; }
 const upFront = () => !$('wardrobe').hidden || !$('moves').hidden; // choosing something, so the camera is on you
 $('moves').addEventListener('keydown', e => { if (e.key === 'Escape') openMoves(false); });
 function openMoves(open = $('moves').hidden) { if (open === !$('moves').hidden) return; if (open) { openPanel(false); openWardrobe(false); view.spin = 0.25; } else if ($('moves').contains(document.activeElement)) $('open-moves').focus(); $('moves').hidden = !open; $('open-moves').ariaExpanded = String(open); }
@@ -435,11 +466,11 @@ let renderer = null, show = null, glow = null;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' }); } catch { /* no 3D */ }
 const rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.08, 200);
 rig.add(camera);
-const lamp = new THREE.PointLight('#fff4ea', 0, 9, 1.2); lamp.position.set(-0.8, 1.2, 0); camera.add(lamp); // on you, while you choose an outfit
+const lamp = new THREE.PointLight('#fff4ea', 0, 9, 1.2); // on you, whenever you can see yourself
 let doors = [], hole = null, mine = null;
 if (renderer) {
   renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(0, 1);
-  show = buildShow(renderer); glow = buildGlow(renderer); show.scene.add(rig);
+  show = buildShow(renderer); glow = buildGlow(renderer); show.scene.add(rig, lamp);
   hole = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height), new THREE.MeshBasicMaterial({ color: 0, opacity: 0, blending: THREE.NoBlending }));
   hole.position.set(SCREEN.x, SCREEN.y, SCREEN.z); hole.visible = false; show.scene.add(hole);
   const ways = [omnia.lobby, omnia.from].filter((w, i, all) => w && w.id !== omnia.world.id && all.findIndex(o => o?.id === w.id) === i).map(w => ({ color: '#ffc83d', ...w, author: w.author || (w.lobby ? 'everyone' : 'a friend') }));
@@ -454,7 +485,7 @@ function see(p) {
   const s = p.state || {};
   if (!show || ![s.x, s.y, s.z].every(Number.isFinite)) return;
   let o = others.get(p.id);
-  const at = { x: clamp(s.x, -26, 26), y: clamp(s.y, 0, 3), z: clamp(s.z, -26, 26), turn: Number.isFinite(s.r) ? s.r : 0, move: MOVES[s.m] || '', dance: STEPS[s.d - 1] || null };
+  const at = { x: clamp(s.x, -26, 26), y: clamp(s.y, 0, 6), z: clamp(s.z, -26, 26), turn: Number.isFinite(s.r) ? s.r : 0, move: MOVES[s.m] || '', dance: STEPS[s.d - 1] || null, act: ACT[s.a - 1] || null };
   if (!o) { o = { avatar: buildRaver(show.scene, $('tags')), ...at, speed: 0 }; o.avatar.group.scale.setScalar(0.9); others.set(p.id, o); }
   o.to = at;
   const wearing = [p.name, p.color, s.l].join();
@@ -473,7 +504,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter') { e.preventDefault(); keys.clear(); dock.openChat(); return; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   if (!e.repeat) {
-    if (e.code === 'Space') cheer();
+    if (e.code === 'Space') act('jump');
+    const able = { KeyC: 'crouch', KeyX: 'sit', KeyR: 'surf', KeyE: 'wave', KeyG: 'cheer' }[e.code]; if (able) act(able);
     if (e.code === 'KeyM') $('mute').click();
     if (e.code === 'KeyQ') { e.preventDefault(); openPanel(); return; }
     if (e.code === 'KeyO') { e.preventDefault(); openWardrobe(); return; }
@@ -484,8 +516,9 @@ addEventListener('keydown', e => {
   }
   keys.add(e.code);
 });
-addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyC' && me.act === 'crouch') act('crouch'); });
 addEventListener('blur', () => keys.clear());
+const held = (...codes) => codes.some(c => keys.has(c));
 const stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, drag = { id: null, x: 0, y: 0 };
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); document.activeElement?.blur();
@@ -499,8 +532,11 @@ canvas.addEventListener('pointermove', e => {
 });
 const release = e => { if (e.pointerId === stick.id) Object.assign(stick, { id: null, dx: 0, dy: 0 }); if (e.pointerId === drag.id) drag.id = null; };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
-let zoom = 72;
-canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom + e.deltaY * 0.02, 30, 95); }, { passive: false });
+canvas.addEventListener('wheel', e => { // out to follow yourself, in to your own eyes, further in to look closer
+  e.preventDefault(); if (upFront()) return;
+  const was = view.behind; view.pull = clamp(view.pull + clamp(e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? 4 : 1), -120, 120) / 100, -6, 10); view.lent = false;
+  if (was !== view.behind) drawMoves();
+}, { passive: false });
 let leaving = false;
 const leaveTo = world => { if (!leaving) { leaving = true; if (!omnia.travel(world)) leaving = false; } };
 function walk(dx, dz) {
@@ -517,26 +553,34 @@ function walk(dx, dz) {
 }
 
 // ---------- each frame ----------
-let sized = '', ratio = Math.min(devicePixelRatio, 1.5), slow = 0, quick = 0;
+let moving = false, running = false, sized = '', ratio = Math.min(devicePixelRatio, 1.5), slow = 0, quick = 0;
 function fit() {
   const key = [innerWidth, innerHeight, ratio].join();
   if (key !== sized) { sized = key; renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); glow.resize(canvas.width, canvas.height); show.u.tall.value = canvas.height; }
   camera.aspect = innerWidth / Math.max(1, innerHeight); camera.fov = lens; camera.updateProjectionMatrix();
 }
-/** Your own eyes, or following behind yourself, or round the front while you choose an outfit. */
+/** Your own eyes, or following yourself from as far back as you've scrolled, or round the front while you choose an outfit. */
 let lens = 72;
+const near = a => Math.atan2(Math.sin(a), Math.cos(a));
+const inTheWay = (x, y, z) => Math.hypot(x, z) > 26.4 || (!line.myTurn && (y < 4.5 && Math.hypot(x, z) < 3.8 || show.clear.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr * 0.75)));
 function look3(dt, bob) {
   const front = upFront(), tall = mine.tall * 0.9, narrow = innerWidth <= 760, booth = line.myTurn ? 1 : 0, k = 1 - Math.exp(-dt * 7);
   view.out += ((front || view.behind ? 1 : 0) - view.out) * k; view.round += ((front ? 1 : 0) - view.round) * k;
-  const { out, round } = view, turn = me.yaw + round * (Math.PI + view.spin);
-  let away = out * (3.5 + (tall - 1.5) * 1.3 + round * (narrow ? 4.4 : 1.2)); // step in closer rather than back into a wall or a statue
-  for (; away > 0.3; away -= 0.15) { const x = me.x + Math.sin(turn) * away, z = me.z + Math.cos(turn) * away; if (Math.hypot(x, z) < 26.4 && (line.myTurn || !show.clear.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr * 0.75))) break; }
-  view.away = away; lamp.intensity = round * (8 + 18 * show.u.black.value);
-  lens = (innerWidth < innerHeight ? Math.min(100, zoom * 1.2) : zoom) * (1 - round) + 45 * round;
-  const height = (1.78 + bob) * (1 - out) + out * ((tall + 1.05) * (1 - round) + (tall * 0.62 + booth * 1.9) * round), px = Math.tan(lens * Math.PI / 360) / (innerHeight / 2);
-  const side = round * Math.atan((narrow ? 0 : 196) * px), down = round * Math.atan((narrow ? innerHeight * 0.27 : 20) * px) + out * (1 - round) * (0.3 + booth * 0.24) + round * booth * Math.atan(1.9 / Math.max(1, away)); // the panel covers part of the view, so aim beside it, and look down over the decks
-  rig.position.set(me.x + Math.sin(turn) * away, me.y + height, me.z + Math.cos(turn) * away); camera.position.set(0, 0, 0);
-  camera.rotation.set(me.pitch * (1 - round) - down, turn - side, 0, 'YXZ');
+  const { out, round } = view, mix = (a, b, t) => a + (b - a) * t;
+  view.y += (me.y - view.y) * mix(1, 1 - Math.exp(-dt * 6), out); // lags a little, so a jump looks like a jump
+  const turn = me.yaw + round * (near(me.face - me.yaw) + Math.PI + view.spin), tilt = clamp(me.pitch - out * (0.42 + booth * 0.2 + clamp(view.away - 4, 0, 9) * 0.028), -1.45, 1.4) * (1 - round), flat = Math.cos(tilt), rise = -Math.sin(tilt);
+  const eyes = me.act === 'surf' ? 0.95 : ['sit', 'crouch', 'slide'].includes(me.act) ? 1.25 : 1.78, high = mix(mix(eyes + bob, me.act === 'surf' ? 0.9 : tall * 0.92, out), tall * 0.62 + booth * 1.9, round);
+  const want = out * (mix(2.2 * 1.2 ** (Math.max(view.pull, 0.5) - 0.5), 3.5 + (narrow ? 4.4 : 1.2), round) + (tall - 1.5) * 1.3);
+  let away = want; // step in closer rather than back into a wall or a statue
+  for (; away > 0.3; away -= 0.15) if (!inTheWay(me.x + Math.sin(turn) * flat * away, view.y + high + rise * away, me.z + Math.cos(turn) * flat * away)) break;
+  away = view.away = away < view.away ? away : view.away + (away - view.away) * k;
+  const sharp = clamp(72 + Math.min(0, view.pull) * 7, 30, 72);
+  lens = (innerWidth < innerHeight ? Math.min(100, sharp * 1.2) : sharp) * (1 - round) + 45 * round;
+  const px = Math.tan(lens * Math.PI / 360) / (innerHeight / 2);
+  const side = round * Math.atan((narrow ? 0 : 196) * px), down = round * (Math.atan((narrow ? innerHeight * 0.27 : 20) * px) + booth * Math.atan(1.9 / Math.max(1, away))); // the panel covers part of the view, so aim beside it, and look down over the decks
+  rig.position.set(me.x + Math.sin(turn) * flat * away, Math.max(0.35, view.y + high + rise * away), me.z + Math.cos(turn) * flat * away); camera.position.set(0, 0, 0);
+  camera.rotation.set(tilt - down, turn - side, 0, 'YXZ');
+  const near1 = Math.min(away, 2.6); lamp.intensity = out * mix(9, 8 + 18 * show.u.black.value, round); lamp.position.set(me.x + Math.sin(turn - 0.35) * near1, view.y + tall + 0.7, me.z + Math.cos(turn - 0.35) * near1);
 }
 /** Drops the resolution a little when the graphics card can't keep up, and brings it back when it can. */
 function pace(dt) {
@@ -562,15 +606,28 @@ function frame(now) {
   const want = setNow().room;
   if (show.room !== want) { dim = Math.min(1, dim + dt * 2.6); if (dim >= 1 || !show.room) { show.enter(want); document.body.style.setProperty('--room', ROOMS[want].colors.a); } } else dim = Math.max(0, dim - dt * 1.4);
 
-  const held = (...codes) => codes.some(c => keys.has(c));
-  let moving = false;
+  moving = false;
   if (!$('moves').hidden && (stick.id !== null || held('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'))) openMoves(false); // off you go
   if (inside && !leaving && !upFront()) {
     const f = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') - stick.dy, r = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') + stick.dx, size = Math.hypot(f, r);
-    if (size > 0.1) { moving = true; const speed = (held('ShiftLeft', 'ShiftRight') ? 8 : 4.6) * dt / Math.max(1, size), s = Math.sin(me.yaw), c = Math.cos(me.yaw); walk((-s * f + c * r) * speed, (-c * f - s * r) * speed); }
+    running = held('ShiftLeft', 'ShiftRight');
+    if (size > 0.1 && me.act !== 'slide') {
+      moving = true; if (me.act === 'sit') { me.act = null; drawMoves(); }
+      pacing = { surf: 2.6, crouch: 2.2 }[me.act] ?? (running ? 8 : 4.6);
+      const speed = pacing / Math.max(1, size), s = Math.sin(me.yaw), c = Math.cos(me.yaw), vx = (-s * f + c * r) * speed, vz = (-c * f - s * r) * speed;
+      walk(vx * dt, vz * dt); if (view.behind) me.face += near(Math.atan2(-vx, -vz) - me.face) * (1 - Math.exp(-dt * 12));
+    }
+    if (!view.behind) me.face += near(me.yaw - me.face) * (1 - Math.exp(-dt * 25));
   }
-  const floor = line.myTurn ? FLOOR : 0;
-  me.y += (floor - me.y) * (1 - Math.exp(-dt * 8));
+  if (me.act === 'slide') { const v = 9.5 * Math.max(0, (until - now) / 850) ** 0.6 * dt; walk(-Math.sin(me.face) * v, -Math.cos(me.face) * v); }
+  if ((me.act === 'slide' || me.act === 'wave') && now > until) { me.act = null; drawMoves(); }
+  const floor = floorHere();
+  if (me.act === 'surf') me.y += (1.5 + Math.abs(Math.sin(Math.PI * view.beat)) * 0.22 - me.y) * (1 - Math.exp(-dt * 7));
+  else if (me.y < floor - 0.02) { me.y += (floor - me.y) * (1 - Math.exp(-dt * 8)); me.vy = 0; } // up onto the booth
+  else {
+    me.vy -= 19 * dt; me.y += me.vy * dt;
+    if (me.y <= floor) { me.y = floor; me.vy = 0; if (['jump', 'flip', 'backflip'].includes(me.act)) { me.act = null; if (inside && held('Space')) act('jump'); else drawMoves(); } }
+  }
 
   if (player && sealed(line.set)) mediaNow = media.read(player.time, dt, reel.play.on && !player.waiting);
   let s;
@@ -578,7 +635,8 @@ function frame(now) {
   if (ears) s = ears.update(time, dt, inside && Boolean(player) && clockNow().play.on && clockNow().position >= 0 && !player.waiting, sheetNow());
   else { const was = quiet.n; Object.assign(quiet, { time, dt, beat: time * 1.5 }); quiet.n = Math.floor(quiet.beat); quiet.frac = quiet.beat - quiet.n; quiet.hit = was !== quiet.n; quiet.kick = Math.exp(-quiet.frac * 4) * 0.4; s = quiet; }
 
-  const bob = inside && !moving && s.playing ? Math.abs(Math.sin(Math.PI * s.beat)) * 0.045 * s.energy * (line.myTurn ? 0.4 : 1) : 0;
+  view.beat = s.beat;
+  const bob = inside && !moving && !me.act && s.playing ? Math.abs(Math.sin(Math.PI * s.beat)) * 0.045 * s.energy * (line.myTurn ? 0.4 : 1) : 0;
   if (inside) look3(dt, bob);
   else { const a = time * 0.06; rig.position.set(Math.sin(a) * 15, 4.2, Math.cos(a) * 15); camera.position.set(0, 0, 0); camera.rotation.set(0.22, a, 0, 'YXZ'); }
 
@@ -590,7 +648,8 @@ function frame(now) {
   const cheering = [...omnia.here.values()].filter(p => p.state?.m === 1).length + (now < cheeringUntil ? 1 : 0);
   mirror?.work(); tick(s, { rim: show.u.colA.value, env: show.shine, soft });
   if (show.dj) show.dj.position.set(0, line.set && djHere() ? -4 : FLOOR, 0.1);
-  show.update(s, me, { cleared: web || show.hasPicture, cheer: clamp(cheering / Math.max(1, (omnia.here.size + 1) * 0.5), 0, 1), soft, dim, space: 1.7 + view.out * 1.1 + view.round * Math.max(0, view.away - 1.4) }); // the crowd makes a circle round you, wide enough for the camera
+  show.update(s, me, { cleared: web || show.hasPicture, cheer: clamp(cheering / Math.max(1, (omnia.here.size + 1) * 0.5), 0, 1), soft, dim, lens: inside && view.out > 0.3 && me.act !== 'surf' ? rig.position : null,
+    people: [{ x: me.x, z: me.z, surf: inside && me.act === 'surf', space: inside ? 1.7 + (1 - view.round) * clamp(view.away - 4, 0, 6) * 0.15 + view.round * Math.max(0, view.away - 0.3) : 0 }, ...[...others.values()].map(o => ({ x: o.x, z: o.z, surf: o.to.act === 'surf', space: 1.3, far: Math.hypot(o.x - me.x, o.z - me.z) })).sort((a, b) => a.far - b.far)] }); // the crowd makes a circle round everyone real, and a gap to see you through
   for (const d of doors) d.uniforms.time.value = time;
 
   show.scene.updateMatrixWorld();
@@ -604,15 +663,15 @@ function frame(now) {
     const turn = o.to.turn - o.turn; o.turn += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
     if (dt > 0) o.speed += ((far ? 0 : Math.hypot(o.x - x, o.z - z) / dt) - o.speed) * 0.25;
     o.avatar.group.position.set(o.x, o.y, o.z); o.avatar.group.rotation.y = o.turn;
-    o.avatar.animate(dt, s, { speed: o.speed, dance: o.to.dance || (o.to.move === 'dance' ? 'groove' : null), wave: o.to.move === 'wave' });
+    o.avatar.animate(dt, s, { speed: o.speed, act: o.to.act, dance: o.to.dance || (o.to.move === 'dance' ? 'groove' : null), wave: o.to.move === 'wave' });
     o.avatar.placeTag(camera, innerWidth, innerHeight);
   }
   const seen = inside && view.out > 0.3, grooving = s.playing && s.energy > 0.3; mine.show(seen);
-  if (seen) { pacing += ((moving ? (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8 : 4.6) : 0) - pacing) * 0.25; mine.group.position.set(me.x, me.y, me.z); mine.group.rotation.y = me.yaw + Math.PI; mine.animate(dt, s, { speed: pacing, dance: dance || (grooving ? 'groove' : null), wave: now < cheeringUntil }); mine.placeTag(camera, innerWidth, innerHeight); }
+  if (seen) { if (!moving) pacing *= 0.75; mine.group.position.set(me.x, me.y, me.z); mine.group.rotation.y = me.face + Math.PI; mine.animate(dt, s, { speed: pacing, act: me.act, dance: dance || (grooving ? 'groove' : null), wave: now < cheeringUntil }); mine.placeTag(camera, innerWidth, innerHeight); }
   glow.u.exposure.value = 1; glow.render(show.scene, camera, time);
 
   if (inside) {
-    const round = n => Math.round(n * 100) / 100, state = { x: round(me.x), y: round(me.y), z: round(me.z), r: round(me.yaw + Math.PI), m: now < cheeringUntil ? 1 : grooving ? 2 : 0, c: visit, k: voted, l: packed, d: STEPS.indexOf(dance) + 1 };
+    const round = n => Math.round(n * 100) / 100, state = { x: round(me.x), y: round(me.y), z: round(me.z), r: round(near(me.face + Math.PI)), m: now < cheeringUntil ? 1 : grooving ? 2 : 0, c: visit, k: voted, l: packed, d: STEPS.indexOf(dance) + 1, a: ACT.indexOf(me.act) + 1 };
     const text = JSON.stringify(state);
     if (text !== told) { told = text; omnia.set(state); }
   }
@@ -631,7 +690,7 @@ function enter() { // the browser only allows sound after a click
   audio = new AudioContext(); audio.resume();
   ears = new Ears(audio); out = audio.createGain(); out.gain.value = loud(); ears.input.connect(out).connect(audio.destination);
   inside = true; load(); drawLine(); drawBar();
-  if (!memory.get(LOOK)) toast(matchMedia('(pointer: coarse)').matches ? 'Tap Outfit to dress up' : 'Press O to dress up, F to dance', 7000);
+  if (!memory.get(LOOK)) toast(matchMedia('(pointer: coarse)').matches ? 'Tap Outfit to dress up, Dance for moves' : 'Space to jump, F to dance, O to dress up, scroll out to see yourself', 7000);
 }
 hello.addEventListener('close', enter);
 drawLine();
@@ -639,5 +698,9 @@ if (renderer) renderer.setAnimationLoop(frame); else $('programme').textContent 
 hello.showModal();
 track(setNow().kind === 'house' ? setNow().src : 'foundry'); // start mixing while they read the door
 
+// Refreshing gives up the booth, so leave a DJ alone until their set is over.
+whenUpdated(() => { const ask = () => { $('fresh').hidden = line.myTurn || Boolean(line.mine); }; ask(); setInterval(ask, 1000); });
+$('refresh').onclick = () => location.reload();
+
 // Handy while working on it: http://localhost:4940/rave/ then `dome` in the console.
-if (['localhost', '127.0.0.1'].includes(location.hostname)) window.dome = { others, view, putOn, dancing, get look() { return look; }, omnia, streams, get problem() { return problem; }, get tap() { return tap; }, get heard() { return heard; }, get mediaNow() { return mediaNow; }, pictures, jump(id, part, beats = 0) { let t = 0; for (const k of Object.keys(TRACKS)) { if (k === id) break; t += cueSheet(k).length; } const c = cueSheet(id), total = Object.keys(TRACKS).reduce((n, k) => n + cueSheet(k).length, 0); nudge.ms = 0; nudge.ms = (t + (c.sections[part].from + beats) * 60 / c.bpm) * 1000 - Date.now() % (total * 1000); }, show, line, me, get ears() { return ears; }, get player() { return player; }, get cue() { return cue; }, houseSet, get ratio() { return ratio; }, get audio() { return audio; } };
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.dome = { act, others, view, putOn, dancing, get look() { return look; }, omnia, streams, get problem() { return problem; }, get tap() { return tap; }, get heard() { return heard; }, get mediaNow() { return mediaNow; }, pictures, jump(id, part, beats = 0) { let t = 0; for (const k of Object.keys(TRACKS)) { if (k === id) break; t += cueSheet(k).length; } const c = cueSheet(id), total = Object.keys(TRACKS).reduce((n, k) => n + cueSheet(k).length, 0); nudge.ms = 0; nudge.ms = (t + (c.sections[part].from + beats) * 60 / c.bpm) * 1000 - Date.now() % (total * 1000); }, show, line, me, get ears() { return ears; }, get player() { return player; }, get cue() { return cue; }, houseSet, get ratio() { return ratio; }, get audio() { return audio; } };

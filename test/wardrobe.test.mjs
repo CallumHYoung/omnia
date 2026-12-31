@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SLOTS, SUITS, READY, outfit, wear, fold, unfold, surprise } from '../rave/wardrobe.js';
 import { DANCES, STEPS, stand } from '../rave/dances.js';
+import { ACT } from '../rave/moves.js';
 import { MADE, buildRaver } from '../rave/raver.js';
 import * as THREE from '../lobby/vendor/three.js';
 
@@ -35,4 +36,11 @@ test('every costume and item can be put on, danced in and taken off', () => {
 });
 test('dances loop without a jump you could trip over', () => {
   for (const id of STEPS) for (let b = 0; b < 32; b += 0.05) { const p = stand(); DANCES[id].pose(p, b); for (const v of [p.y, p.rx, p.ry, p.rz, ...p.hands.flat(), ...p.feet.flat()]) assert.ok(Number.isFinite(v), id); assert.ok(Math.abs(p.y) < 2, id); assert.equal(p.hands.length + p.feet.length, 4); }
+});
+test('every move can be done in every kind of body, and nobody ends up under the floor for long', () => {
+  const scene = new THREE.Scene(), who = buildRaver(scene);
+  for (const id of ACT) for (const suit of ['none', 'giraffe', 'lobster']) {
+    who.dress(wear({}, suit));
+    for (let i = 0; i < 90; i++) { who.animate(1 / 60, { ...quiet, beat: i / 28 }, { act: id }); const p = who.group.children[0]; assert.ok([p.position.y, p.rotation.x, p.rotation.y, p.rotation.z].every(Number.isFinite) && Math.abs(p.position.y) < 2.5, id); }
+  }
 });

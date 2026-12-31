@@ -3,6 +3,7 @@ import * as THREE from '../lobby/vendor/three.js';
 import { Joint, skin, TAU, rbox, ball as round, drum, lathe, ring, limb, plate } from './parts.js';
 import { outfit, fold, PATTERNS } from './wardrobe.js';
 import { DANCES, stand } from './dances.js';
+import { ACTS } from './moves.js';
 
 const { sin, cos, abs, max, PI } = Math;
 const ball = (x, y = x, z = x, detail = 14) => round(x, y, z, detail);
@@ -324,7 +325,7 @@ const near = a => Math.atan2(sin(a), cos(a));
 export function buildRaver(scene, tagLayer = null) {
   const group = new THREE.Group(), spin = new THREE.Group(), lean = new THREE.Group(), suit = suitMaterial();
   spin.rotation.order = 'YXZ'; group.add(spin); spin.add(lean); scene.add(group);
-  let body = null, moves = [], hands = [], feet = [], eyes = [], eyeSize = 1, worn = '', tall = 1.65, stride = 0, quietAt = 0, middle = 0;
+  let body = null, moves = [], hands = [], feet = [], eyes = [], eyeSize = 1, worn = '', tall = 1.65, stride = 0, quietAt = 0, middle = 0, doing = null, since = 0;
   const blink = Math.random() * 4, now = stand(), head = new THREE.Vector3(), motion = { speed: 0 };
 
   function wear(look) {
@@ -366,14 +367,17 @@ export function buildRaver(scene, tagLayer = null) {
     call(text) { if (name) name.textContent = text; },
     dress(look) { const full = outfit(look), key = fold(full); if (key === worn) return; worn = key; wear(full); },
     speak(text) { if (!bubble) return; bubble.textContent = text; bubble.hidden = false; quietAt = performance.now() + 4000 + text.length * 50; },
-    /** s: from Ears. dance: an id from dances.js, or null. */
-    animate(dt, s, { speed = 0, dance = null, wave = false } = {}) {
+    /** s: from Ears. dance: an id from dances.js, or null. act: one from moves.js, or null. */
+    animate(dt, s, { speed = 0, dance = null, act = null, wave = false } = {}) {
       const pose = stand(), walking = speed > 0.4; motion.speed += (speed - motion.speed) * Math.min(1, dt * 6);
       stride += dt * Math.min(speed, 12) * 1.75;
-      if (dance && !(walking && dance === 'groove')) DANCES[dance].pose(pose, Math.max(0, s.beat));
+      since = act === doing ? since + dt : 0; doing = act;
+      if (act && act !== 'wave') ACTS[act](pose, since, Math.max(0, s.beat));
+      else if (dance && !(walking && dance === 'groove')) DANCES[dance].pose(pose, Math.max(0, s.beat));
       else if (walking) { const w = sin(stride); pose.y = abs(cos(stride)) * 0.09; pose.rx = Math.min(speed, 10) * 0.016; pose.feet = [-1, 1].map(k => [k * 0.2, 0.13 + max(0, -k * cos(stride)) * 0.14, 0.04 - k * w * 0.3]); pose.hands = [-1, 1].map(k => [k * 0.53, 0.8, 0.05 + k * w * 0.22]); }
       else pose.y = sin(s.time * 2) * 0.012;
-      if (wave) pose.hands = [-1, 1].map(k => [k * 0.55, 1.55 + sin(TAU * s.beat + k) * 0.16, 0.1]);
+      if (act === 'wave') ACTS.wave(pose, since);
+      if (wave && act !== 'surf') pose.hands = [-1, 1].map(k => [k * 0.55, 1.55 + sin(TAU * s.beat + k) * 0.16, 0.1]);
       const e = 1 - Math.exp(-dt * pose.quick), lift = pose.flat ? tall - 1.65 : 0;
       now.y += (pose.y + lift - now.y) * e; middle += ((pose.middle ? 0.92 : 0) - middle) * e;
       for (const r of ['rx', 'ry', 'rz']) now[r] = near(now[r] + near(pose[r] - now[r]) * e);

@@ -7,6 +7,7 @@
 #stage.taken { visibility: visible; transform: none !important; isolation: isolate; width: min(100vw, 177.77vh); height: min(100vh, 56.25vw); }
 #flat:has(.taken) { perspective: none !important; }
 #stage iframe, #stage video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; }
+#tags { isolation: isolate; }
 .tag .bubble { color: var(--night); }
 .rave button, .rave select { cursor: pointer; }
 .rave :focus-visible { outline-color: var(--room); }
@@ -103,13 +104,22 @@ legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
 .dyes input::-moz-color-swatch { border: 2px solid #ffffff8c; border-radius: 8px; }
 .dyes .button { flex: 1; padding-inline: 8px; }
 #moves { bottom: auto; max-height: calc(100% - var(--bar) - 36px); }
-#steps { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
-#steps button { min-height: 44px; text-align: left; } #steps kbd { float: right; font: 700 13px/1.7 var(--font); color: var(--dim); }
+#steps, #acts { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 14px; } #moves h3 { margin: 18px 0 10px; }
+#steps button, #acts button { min-height: 44px; text-align: left; } #steps kbd, #acts kbd { float: right; font: 700 13px/1.7 var(--font); color: var(--dim); }
 #wardrobe:not([hidden]) ~ #decks, #moves:not([hidden]) ~ #decks { display: none; }
 .tag .name:empty { display: none; }
 
 #toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(460px, calc(100vw - 24px)); text-align: center; padding: 11px 18px 8px; border-radius: 8px; font-weight: 700; line-height: 1.3; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #toast.on { opacity: 1; }
+#fresh { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 18px; border-radius: 10px; background: var(--night); box-shadow: inset 0 0 0 2px var(--room); font-weight: 700; }
+#fresh[hidden] { display: none; }
+#fresh .button { background: var(--room); color: var(--on-room); }
+/* Thumb buttons, for screens without a keyboard. */
+#quick { display: none; position: absolute; right: 12px; bottom: calc(var(--bar) + 28px); gap: 10px; align-items: end; }
+#quick button { border: 0; border-radius: 10px; background: #0d0b10d9; color: #fff; font-weight: 700; min-height: 48px; padding: 3px 16px 0; box-shadow: inset 0 0 0 1px var(--edge); }
+#quick #jump { width: 84px; height: 84px; border-radius: 50%; padding-inline: 0; background: var(--room); color: var(--on-room); font-weight: 900; }
+@media (pointer: coarse) { #quick { display: flex; } }
+.panel:not([hidden]) ~ #quick { display: none; }
 .idle .bar { opacity: 0; pointer-events: none; }
 .idle #view { cursor: none; }
 .rave dialog { background: var(--night); color: #fff; box-shadow: inset 0 0 0 1px var(--edge); }
@@ -134,7 +144,7 @@ legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
   #racks { display: flex; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; } #racks button { flex: none; padding-inline: 12px; }
   .rack { grid-template-columns: repeat(4, 1fr); }
   .dyes { padding-block: 8px 10px; } .dyes label { font-size: 0; gap: 0; }
-  #steps { grid-template-columns: repeat(3, 1fr); } #steps button { padding-inline: 8px; } #steps kbd { display: none; }
+  #steps, #acts { grid-template-columns: repeat(3, 1fr); } #steps button, #acts button { padding-inline: 8px; } #steps kbd, #acts kbd { display: none; }
   #volume, #clock, #mute { display: none; }
   .bar button { padding-inline: 8px; }
   .bar button.strong { padding-inline: 10px; }

@@ -56,15 +56,20 @@
   </div>
 </aside>
 
-<aside id="moves" class="panel" aria-label="Dances" hidden>
+<aside id="moves" class="panel" aria-label="Dances and moves" hidden>
   <header><h2>Dance</h2><button type="button" class="plain" id="close-moves">Done</button></header>
   <div class="scroll">
     <div class="picks" id="steps"></div>
     <p class="how">Everyone's dance lands on the same beat. You can walk around while you dance.</p>
-    <div class="picks"><button type="button" id="see-me" aria-pressed="false">Watch from behind</button><button type="button" id="stop-dance">Stop dancing</button></div>
+    <h3>Moves</h3>
+    <div class="picks" id="acts"></div>
+    <p class="how">Jump again in the air to flip. Crouch while running to slide.</p>
+    <div class="picks"><button type="button" id="see-me" aria-pressed="false">Third person</button><button type="button" id="stop-dance">Stop dancing</button></div>
   </div>
 </aside>
 
+<div id="quick"><button type="button" id="look">Zoom out</button><button type="button" id="jump">Jump</button></div>
+<div id="fresh" role="status" hidden>The Dome has been updated. <button type="button" class="button" id="refresh">Refresh</button></div>
 <p id="toast" role="status"></p>
 <div class="decks" id="decks" hidden aria-label="Your decks">
   <p id="decks-note"></p>
@@ -99,7 +104,7 @@
     <input id="name" type="text" maxlength="24" autocomplete="nickname"></div>
     <label class="check"><input type="checkbox" id="soft"> <span>Softer flashes<small>There are bright, fast lights inside.</small></span></label>
     <button class="button wide" value="in">Go in</button>
-    <p class="keys">WASD to walk, drag to look around, scroll to zoom. F to dance, O for your outfit, V to see yourself. Space to cheer, Enter to chat, Q for the DJ line.</p>
+    <p class="keys">WASD to walk, Shift to run, Space to jump. Drag to look, scroll out for third person and in for your own eyes. F to dance, O for your outfit, Enter to chat, Q for the DJ line. The Dance button has every move.</p>
     <p class="keys touch">Drag on the left to walk, on the right to look.</p>
   </form>
 </dialog>

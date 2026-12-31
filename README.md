@@ -76,11 +76,16 @@ the video plays on a flat screen and the DJ taps the beat.
 | `rave/venues/*.js` | One file per room |
 | `rave/wardrobe.js`, `rave/raver.js` | What's in the wardrobe, and how each thing is made. A new item needs a line in both. Covered by `npm test`. |
 | `rave/dances.js` | The dances, each a pose for a point in the beat |
+| `rave/moves.js` | Jumping, flipping, sliding, sitting, crowd surfing, waving. A pose each, like the dances. |
 | `rave/mirror.js` | The little pictures in the wardrobe |
+| `rave/fresh.js` | Asks people to refresh when a newer Dome is out, so nobody misses what others are doing |
 | `rave/music.js` | The house tracks |
 
 Press O to dress up: 33 costumes, 16 patterns, hats, faces, wings, things to hold and things to stand in, in any colours. Press F or
-a number to dance, and V to see yourself. Outfits stay in the Dome, they don't change how you look in other worlds.
+a number to dance. Outfits stay in the Dome, they don't change how you look in other worlds.
+
+Space jumps, and again in the air flips. C crouches, or slides if you're running. X sits, R crowd surfs, E waves, G cheers. Scroll
+out for third person and back in for your own eyes, or press V to switch.
 
 There are bright, fast lights. "Softer flashes" on the way in calms them.
 
